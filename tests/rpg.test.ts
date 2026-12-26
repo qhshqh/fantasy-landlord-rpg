@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import test from 'node:test';
 import { BUILDINGS, createInitialState, NPCS, SKILLS, ZONES } from '../src/data/gameData';
 import { ACHIEVEMENTS, CLASSES, INVENTORY_MAX, LEGENDS, QUESTS, RARITY_AFFIXES } from '../src/data/rpgData';
+import { cameraFor } from '../src/components/battle/camera';
 import { art } from '../src/data/townData';
 import type { SaveState } from '../src/types/game';
 import { computeDerivedStats, formatNum } from '../src/utils/format';
@@ -176,4 +177,13 @@ test('an elite prefix does not change which monster picture is used', () => {
   const elite = rpg.createEnemy(1, 1, 0, true, () => 0);
   assert.notEqual(elite.name, def.name);
   assert.equal(art.monster(elite.name), art.monster(def.name));
+});
+
+test('the battle camera keeps the fighters on screen from small phones to wide monitors', () => {
+  for (const aspect of [0.6, 0.87, 1.2, 1.3, 1.74, 2]) {
+    const cam = cameraFor(aspect);
+    assert.ok(Math.abs(cam.w / cam.h - aspect) < 1e-9, 'no stretching');
+    assert.ok(cam.x <= 150 && cam.x + cam.w >= 540, `hero and enemy fit at ${aspect}`);
+    assert.ok(cam.y <= 110 && cam.y + cam.h >= 310, `heads and feet fit at ${aspect}`);
+  }
 });

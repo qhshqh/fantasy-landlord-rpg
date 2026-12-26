@@ -6,6 +6,7 @@ import { background } from './battle/background';
 import { hero } from './battle/hero';
 import { allies } from './battle/allies';
 import { monster } from './battle/monster';
+import { cameraFor } from './battle/camera';
 import { effects } from './battle/effects';
 import { image } from './battle/sprites';
 
@@ -22,18 +23,19 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({ snapshotRef }) => {
     if (!canvas || !ctx) return;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     let rafId = 0;
-    let ratio = 0;
     let loaded = '';
 
     const render = (time: number) => {
       const s = snapshotRef.current;
       const dpr = Math.min(2, window.devicePixelRatio || 1);
-      if (ratio !== dpr) {
-        ratio = dpr;
-        canvas.width = Math.round(640 * ratio);
-        canvas.height = Math.round(368 * ratio);
+      const width = Math.round(canvas.clientWidth * dpr);
+      const height = Math.round(canvas.clientHeight * dpr);
+      if (width && height && (canvas.width !== width || canvas.height !== height)) {
+        canvas.width = width;
+        canvas.height = height;
         ctx.lineJoin = ctx.lineCap = 'round';
       }
+      const cam = cameraFor(canvas.width / canvas.height);
       if (loaded !== `${s.zoneId}${s.heroClass}`) {
         // Fetch what this zone will need, so nobody pops in half-loaded
         loaded = `${s.zoneId}${s.heroClass}`;
@@ -44,12 +46,13 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({ snapshotRef }) => {
       const calm = reduced.matches;
       const t = calm ? 0 : time / 1000;
       const shake = calm ? 0 : (s.shake ?? 0) * 7;
-      ctx.setTransform(canvas.width/640,0,0,canvas.height/368,0,0);
-      ctx.translate(shake*Math.sin(time*.109), shake*Math.cos(time*.075));
-      background(ctx,s,t);
-      allies(ctx,s,t);
-      hero(ctx,s,t,calm);
-      monster(ctx,s,t,calm);
+      ctx.setTransform(canvas.width / cam.w, 0, 0, canvas.height / cam.h, 0, 0);
+      ctx.translate(shake * Math.sin(time * 0.109) - cam.x, shake * Math.cos(time * 0.075) - cam.y);
+      background(ctx, s, t, cam);
+      if (!cam.tall) allies(ctx, s, t, false);
+      hero(ctx, s, t, calm);
+      monster(ctx, s, t, calm, cam.y);
+      if (cam.tall) allies(ctx, s, t, true); // on phones they stand in front, using the extra height
       effects(ctx,s,calm);
       rafId = requestAnimationFrame(render);
     };

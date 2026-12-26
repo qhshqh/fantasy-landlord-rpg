@@ -10,7 +10,6 @@ import {
   HandCoins,
   Heart,
   Lock,
-  RotateCcw,
   ScrollText,
   Shield,
   ShieldAlert,
@@ -21,6 +20,7 @@ import {
   Users,
   Volume2,
   VolumeX,
+  X,
   Zap,
 } from 'lucide-react';
 import { BUILDINGS, RANKS, SKILLS, ZONES } from './data/gameData';
@@ -64,6 +64,14 @@ export function App() {
   const { state, stats, hud, cooldowns, buffTimers, logs, activeEvent, loot, offline, snapshotRef, actions } = useGame();
   const [activeTab, setActiveTab] = useState<TabId>('quests');
   const [view, setView] = useState<'battle' | 'town'>('battle');
+  // Phones only: the menu slides up over the game and events wait behind a small icon.
+  // On wide screens CSS keeps both visible.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [eventOpen, setEventOpen] = useState(false);
+  const openTab = (id: TabId) => {
+    setMenuOpen(id !== activeTab || !menuOpen);
+    setActiveTab(id);
+  };
 
   const rank = RANKS[stats.rankIndex];
   const zone = ZONES[state.currentZone];
@@ -114,14 +122,14 @@ export function App() {
               <span className="res-val" style={{ color: '#a5f3fc' }}>{formatNum(state.gems)}</span>
             </div>
           </div>
-          <div className="res-chip">
+          <div className="res-chip wide-only">
             <Swords size={19} color="#fb7185" />
             <div>
               <span className="res-label">공격력</span>
               <span className="res-val" style={{ color: '#fda4af' }}>{formatNum(stats.atk)}</span>
             </div>
           </div>
-          <div className="res-chip">
+          <div className="res-chip wide-only">
             <Heart size={19} color="#4ade80" />
             <div>
               <span className="res-label">최대 HP</span>
@@ -133,9 +141,6 @@ export function App() {
         <div className="header-actions">
           <button className="icon-btn" onClick={() => actions.toggle('muted')} aria-label={state.muted ? '효과음 켜기' : '효과음 끄기'}>
             {state.muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
-          </button>
-          <button className="icon-btn" onClick={actions.reset}>
-            <RotateCcw size={15} /> 초기화
           </button>
         </div>
       </header>
@@ -248,30 +253,40 @@ export function App() {
                     );
                   })}
                 </div>
-    
-                <div className="hustle-row">
-                  <button className={`guard-btn ${hud.charging ? 'alert' : ''}`} disabled={hud.guardCd > 0} onClick={actions.guard}>
-                    <Shield size={17} />
-                    {hud.guardCd > 0 ? `${hud.guardCd.toFixed(1)}초` : hud.charging ? '지금 막기!' : '방어 (Space)'}
-                  </button>
-                  <button className="hustle-btn" onClick={actions.beg}>
-                    <HandCoins size={18} />
-                    {stats.rankIndex === 0 ? '동냥하기' : '수금하기'} +{formatNum(stats.clickGold)} G
-                  </button>
-                </div>
-                <div className="hustle-row">
-                  <button className={`auto-toggle ${state.autoSkill ? 'active' : ''}`} aria-pressed={state.autoSkill} onClick={() => actions.toggle('autoSkill')}>
-                    <Zap size={15} /> 자동 스킬 {state.autoSkill ? '켜짐' : '꺼짐'}
-                  </button>
-                  <button className={`auto-toggle ${state.autoAdvance ? 'active' : ''}`} aria-pressed={state.autoAdvance} onClick={() => actions.toggle('autoAdvance')}>
-                    <Compass size={15} /> 자동 진행 {state.autoAdvance ? '켜짐' : '꺼짐'}
-                  </button>
+
+                <div className="controls">
+                  <div className="hustle-row">
+                    <button className={`guard-btn ${hud.charging ? 'alert' : ''}`} disabled={hud.guardCd > 0} onClick={actions.guard}>
+                      <Shield size={17} />
+                      {hud.guardCd > 0 ? `${hud.guardCd.toFixed(1)}초` : hud.charging ? '지금 막기!' : '방어'}
+                      {hud.guardCd <= 0 && !hud.charging && <span className="wide-only">(Space)</span>}
+                    </button>
+                    <button className="hustle-btn" onClick={actions.beg}>
+                      <HandCoins size={18} />
+                      {stats.rankIndex === 0 ? '동냥' : '수금'} +{formatNum(stats.clickGold)} G
+                    </button>
+                  </div>
+                  <div className="hustle-row">
+                    <button className={`auto-toggle ${state.autoSkill ? 'active' : ''}`} aria-pressed={state.autoSkill} onClick={() => actions.toggle('autoSkill')}>
+                      <Zap size={15} /> 자동 스킬 <span className="wide-only">{state.autoSkill ? '켜짐' : '꺼짐'}</span>
+                    </button>
+                    <button className={`auto-toggle ${state.autoAdvance ? 'active' : ''}`} aria-pressed={state.autoAdvance} onClick={() => actions.toggle('autoAdvance')}>
+                      <Compass size={15} /> 자동 진행 <span className="wide-only">{state.autoAdvance ? '켜짐' : '꺼짐'}</span>
+                    </button>
+                  </div>
                 </div>
               </>
             )}
 
             {quest && (
-              <button className="quest-strip" onClick={() => (questDone ? actions.claimQuest() : setActiveTab('quests'))}>
+              <button
+                className="quest-strip"
+                onClick={() => {
+                  if (questDone) return actions.claimQuest();
+                  setActiveTab('quests');
+                  setMenuOpen(true);
+                }}
+              >
                 <ScrollText size={15} />
                 <span>
                   <b>{quest.title}</b> · {quest.goalText}
@@ -294,27 +309,42 @@ export function App() {
           </div>
         </section>
 
-        <section className="panel">
+        <section className={`panel side ${menuOpen ? 'open' : ''}`}>
           <nav className="tabs-bar">
             {TABS.map(({ id, label, icon: Icon }) => (
-              <button key={id} className={`tab-btn ${activeTab === id ? 'active' : ''}`} aria-current={activeTab === id} onClick={() => setActiveTab(id)}>
+              <button key={id} className={`tab-btn ${activeTab === id ? 'active' : ''}`} aria-current={activeTab === id} onClick={() => openTab(id)}>
                 <Icon size={17} /> {label}
                 {(badges[id] ?? 0) > 0 && <span className="tab-dot">{Math.min(99, badges[id]!)}</span>}
               </button>
             ))}
           </nav>
-          <div className="tab-content">
-            {activeTab === 'quests' && <QuestPanel state={state} actions={actions} />}
-            {activeTab === 'hero' && <HeroPanel state={state} stats={stats} actions={actions} />}
-            {activeTab === 'gear' && <GearPanel state={state} actions={actions} />}
-            {activeTab === 'npcs' && (
-              <NpcGuildPanel state={state} onRecruitNpc={actions.recruitNpc} onUpgradeNpc={actions.upgradeNpc} onToggleParty={actions.toggleParty} />
-            )}
-            {activeTab === 'adventure' && <AdventurePanel state={state} actions={actions} />}
-            {activeTab === 'relics' && <RelicPanel state={state} actions={actions} />}
+          <div className="side-body">
+            <div className="side-head">
+              <b>{TABS.find((t) => t.id === activeTab)!.label}</b>
+              <button className="icon-btn" aria-label="메뉴 닫기" onClick={() => setMenuOpen(false)}>
+                <X size={20} />
+              </button>
+            </div>
+            <div className="tab-content" key={activeTab}>
+              {activeTab === 'quests' && <QuestPanel state={state} actions={actions} />}
+              {activeTab === 'hero' && <HeroPanel state={state} stats={stats} actions={actions} />}
+              {activeTab === 'gear' && <GearPanel state={state} actions={actions} />}
+              {activeTab === 'npcs' && (
+                <NpcGuildPanel state={state} onRecruitNpc={actions.recruitNpc} onUpgradeNpc={actions.upgradeNpc} onToggleParty={actions.toggleParty} />
+              )}
+              {activeTab === 'adventure' && <AdventurePanel state={state} actions={actions} />}
+              {activeTab === 'relics' && <RelicPanel state={state} actions={actions} />}
+            </div>
           </div>
         </section>
       </div>
+
+      {activeEvent && !eventOpen && (
+        <button className="event-chip" aria-label={`손님이 찾아왔습니다: ${activeEvent.title}`} onClick={() => setEventOpen(true)}>
+          <NpcPortrait race={activeEvent.race} size={50} />
+          <span className="tab-dot">!</span>
+        </button>
+      )}
 
       <div className="toast-stack">
         {loot && (
@@ -339,7 +369,7 @@ export function App() {
           </div>
         )}
         {activeEvent && !loot && (
-          <div className="event-banner">
+          <div className={`event-banner ${eventOpen ? 'open' : ''}`}>
             <div className="item-detail">
               <NpcPortrait race={activeEvent.race} size={46} />
               <div>
@@ -351,10 +381,20 @@ export function App() {
             </div>
             <div className="btn-group">
               {activeEvent.choices.map((c, idx) => (
-                <button key={c.label} className="btn-gold" onClick={() => actions.chooseEvent(idx as 0 | 1)}>
+                <button
+                  key={c.label}
+                  className="btn-gold"
+                  onClick={() => {
+                    actions.chooseEvent(idx as 0 | 1);
+                    setEventOpen(false);
+                  }}
+                >
                   {c.label} ({c.effectText})
                 </button>
               ))}
+              <button className="btn-outline later" onClick={() => setEventOpen(false)}>
+                나중에
+              </button>
             </div>
           </div>
         )}

@@ -53,6 +53,8 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
   const frameRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
   const view = useRef({ x: 0, y: 0, scale: 0 });
+  /** Fingers (or the mouse) currently on the map. */
+  const pointers = useRef(new Map<number, Point>());
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const walkers = useRef(new Map<string, Walker>());
   const walkerEls = useRef(new Map<string, HTMLButtonElement>());
@@ -187,6 +189,20 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
     return () => clearInterval(id);
   }, []);
 
+  const release = (e: React.PointerEvent) => {
+    pointers.current.delete(e.pointerId);
+    // The finger that stays down carries on panning from where it is
+    const [left] = pointers.current.values();
+    if (left && drag.current) drag.current = { ...left, moved: true };
+  };
+  /** One finger moved while the other stayed: zoom by the change in distance, around their midpoint. */
+  const pinch = (still: Point, from: Point, to: Point) => {
+    const box = frameRef.current!.getBoundingClientRect();
+    const gap = (p: Point) => Math.max(1, Math.hypot(p.x - still.x, p.y - still.y));
+    applyView({ x: view.current.x + (to.x - from.x) / 2, y: view.current.y + (to.y - from.y) / 2 });
+    zoomAt(gap(to) / gap(from), (to.x + still.x) / 2 - box.left, (to.y + still.y) / 2 - box.top);
+  };
+
   const choose = (next: TownPick) => () => {
     if (!drag.current?.moved) setPick(next);
   };
@@ -201,11 +217,23 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
         ref={frameRef}
         className="town-frame"
         onPointerDown={(e) => {
-          drag.current = { x: e.clientX, y: e.clientY, moved: false };
+          pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          if (pointers.current.size === 1) drag.current = { x: e.clientX, y: e.clientY, moved: false };
         }}
+        onPointerUp={release}
+        onPointerCancel={release}
+        onPointerLeave={release}
         onPointerMove={(e) => {
           const d = drag.current;
-          if (!d || e.buttons === 0) return;
+          if (!d || !pointers.current.has(e.pointerId)) return;
+          const other = [...pointers.current].find(([id]) => id !== e.pointerId)?.[1];
+          const before = pointers.current.get(e.pointerId)!;
+          pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          if (other) {
+            pinch(other, before, { x: e.clientX, y: e.clientY });
+            d.moved = true;
+            return;
+          }
           if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5) return;
           if (!d.moved) e.currentTarget.setPointerCapture(e.pointerId);
           applyView({ x: view.current.x + e.clientX - d.x, y: view.current.y + e.clientY - d.y });

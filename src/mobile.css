@@ -1,0 +1,122 @@
+/* Phones: the whole game fits one screen. Battle or town fills the middle, the menu is fixed at
+   the bottom and its panels slide up over the game. Wide screens never open those extras. */
+.side-head,
+.event-chip,
+.event-banner .later { display: none; }
+.reset-btn { align-self: center; margin-top: 6px; }
+
+@media (max-width: 760px) {
+  :root { --nav: calc(60px + env(safe-area-inset-bottom)); }
+  html, body, #root { height: 100%; min-height: 0; overflow: hidden; overscroll-behavior: none; }
+  button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  .wide-only { display: none; }
+
+  .app-shell {
+    position: relative;
+    height: 100dvh;
+    padding: env(safe-area-inset-top) 0 0;
+    gap: 0;
+    overflow: hidden;
+  }
+
+  /* One slim line: rank, gold, gems, sound */
+  .top-header { flex-wrap: nowrap; gap: 6px; padding: 5px 8px; border-width: 0 0 1px; border-radius: 0; box-shadow: none; }
+  .brand-crest, .brand-title { display: none; }
+  .rank-pill { margin: 0; white-space: nowrap; }
+  .resource-bar { display: flex; flex: 1; flex-wrap: nowrap; justify-content: flex-end; width: auto; gap: 6px; }
+  .res-chip { min-width: 0; padding: 4px 9px; gap: 6px; border-radius: 999px; }
+  .res-chip > div { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+  .res-label { font-size: 0; }
+  .res-val { font-size: 0.9rem; }
+  .header-actions .icon-btn { min-width: 40px; min-height: 40px; justify-content: center; }
+
+  .main-grid { display: flex; flex: 1; flex-direction: column; align-items: stretch; gap: 0; min-height: 0; }
+  .battle-column { flex: 1; min-height: 0; }
+  .battle-column > .panel { display: flex; flex: 1; flex-direction: column; min-height: 0; border: 0; border-radius: 0; box-shadow: none; }
+  .view-switch button { min-height: 44px; padding: 8px; }
+  .canvas-wrap, .town { flex: 1; aspect-ratio: auto; height: auto; min-height: 0; }
+  .zone-overlay-top { top: 8px; left: 8px; right: 8px; }
+  .boss-btn { min-height: 44px; }
+
+  .hud-bars { gap: 10px; padding: 6px 10px; }
+  .hud-bars .muted-sm { font-size: 0.66rem; line-height: 1.2; }
+  .bar-label { font-size: 0.72rem; }
+
+  .skills-grid { gap: 6px; padding: 7px 8px; }
+  .skill-btn { min-height: 62px; padding: 7px 2px 5px; gap: 1px; }
+  .skill-hotkey, .skill-sub { display: none; }
+  .skill-name { font-size: 0.68rem; line-height: 1.15; }
+
+  .controls { display: grid; grid-template-columns: 1.3fr 1.5fr 0.8fr 0.8fr; gap: 6px; padding: 0 8px 7px; }
+  .controls .hustle-row { display: contents; }
+  .controls button { min-width: 0; min-height: 48px; padding: 4px; font-size: 0.8rem; line-height: 1.2; white-space: normal; word-break: keep-all; }
+  .controls .auto-toggle { flex-direction: column; gap: 2px; font-size: 0.68rem; }
+
+  .quest-strip { width: calc(100% - 16px); min-height: 40px; margin: 0 8px 7px; padding: 5px 11px; font-size: 0.78rem; }
+  .quest-strip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .combat-log { display: none; }
+
+  /* Bottom menu */
+  .side { display: contents; }
+  .tabs-bar {
+    position: relative;
+    z-index: 30;
+    flex-shrink: 0;
+    height: var(--nav);
+    padding-bottom: env(safe-area-inset-bottom);
+    background: #0c0f18;
+    border-top: 1px solid var(--border-gold);
+    border-bottom: 0;
+  }
+  .tab-btn { padding: 6px 0; font-size: 0.72rem; border-bottom: 0; }
+  /* Nothing is "current" while the menu is shut */
+  .side:not(.open) .tab-btn.active { color: var(--text-muted); background: none; border-color: transparent; }
+
+  .side-body { display: none; }
+  .side.open .side-body {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: var(--nav);
+    z-index: 25;
+    display: flex;
+    flex-direction: column;
+    height: 66%;
+    background: linear-gradient(180deg, #1a2031, #0f121c);
+    border-top: 2px solid var(--gold);
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.7);
+    animation: menuUp 0.2s ease-out;
+  }
+  .side-head { display: flex; align-items: center; justify-content: space-between; padding: 7px 8px 7px 16px; color: #ffe6a3; font-size: 1.05rem; border-bottom: 1px solid var(--border-subtle); }
+  .side-head .icon-btn { min-width: 44px; min-height: 44px; justify-content: center; }
+  .side-body .tab-content { flex: 1; min-height: 0; max-height: none; padding: 10px; overscroll-behavior: contain; }
+  .tab-content .btn-gold, .tab-content .btn-outline, .town-sheet .btn-gold, .town-sheet .btn-outline { min-height: 42px; }
+  /* iOS zooms the page when a smaller select gets focus */
+  select { font-size: 16px !important; }
+
+  .town-zoom .icon-btn { min-width: 44px; min-height: 44px; justify-content: center; }
+  .town-sheet, .town-sheet.left { max-height: 80%; }
+
+  /* A visitor waits as a portrait and speaks only when tapped */
+  .event-chip {
+    position: absolute;
+    top: calc(env(safe-area-inset-top) + 168px);
+    right: 8px;
+    z-index: 20;
+    display: block;
+    padding: 0;
+    border: 0;
+    border-radius: 14px;
+    background: none;
+    animation: chipCall 1.8s ease-in-out infinite;
+  }
+  .event-chip .tab-dot { top: -6px; right: -4px; }
+  .event-banner:not(.open) { display: none; }
+  .event-banner .later { display: inline-flex; }
+  .event-banner .btn-group > button { min-height: 44px; }
+  .toast-stack { position: absolute; top: calc(env(safe-area-inset-top) + 104px); right: 8px; bottom: auto; left: 8px; z-index: 40; width: auto; pointer-events: none; }
+  .toast-stack > * { pointer-events: auto; }
+}
+@keyframes menuUp { from { transform: translateY(40px); opacity: 0; } }
+@keyframes chipCall { 0%, 70%, 100% { transform: none; } 78%, 90% { transform: rotate(-7deg) scale(1.06); } 84% { transform: rotate(7deg) scale(1.06); } }

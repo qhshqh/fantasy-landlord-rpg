@@ -11,7 +11,7 @@ const FLYING = new Set<Scene['enemyType']>(['bat', 'wraith', 'imp', 'dragon']);
 const BOSS_HEIGHT = 186;
 const GROUND = 296;
 
-export function monster(c: Ctx, s: Scene, t: number, calm: boolean): void {
+export function monster(c: Ctx, s: Scene, t: number, calm: boolean, screenTop: number): void {
   const url = art.monster(s.enemyName);
   const charge = s.enemyCharge;
   const spawn = calm ? 0 : s.enemySpawnAnim;
@@ -48,7 +48,7 @@ export function monster(c: Ctx, s: Scene, t: number, calm: boolean): void {
   }
   c.restore();
 
-  const top = Math.max(40, GROUND - height - hover - 10);
+  const top = Math.max(screenTop + 40, GROUND - height - hover - 10);
   label(c, s.enemyIsBoss ? `BOSS · ${s.enemyName}` : s.enemyName, x, top, s.enemyIsBoss ? gold : white, 14);
   if (charge > 0) {
     c.save();

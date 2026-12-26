@@ -2,12 +2,12 @@ import { art } from '../../data/townData';
 import { draw, glow, oval, white, type Ctx, type Scene } from './art';
 import { shadow, stand } from './sprites';
 
-export function allies(c: Ctx, s: Scene, t: number): void {
+export function allies(c: Ctx, s: Scene, t: number, tall: boolean): void {
   s.allyNpcs.forEach((ally, i) => {
     const p = ally.attackAnim;
     const row = Math.floor(i / 3);
-    const x = 32 + (i % 3) * 38 + row * 16;
-    const y = 262 + (i % 3) * 22 - row * 26;
+    const x = tall ? 138 + (i % 3) * 84 : 32 + (i % 3) * 38 + row * 16;
+    const y = tall ? 372 + (i % 2) * 14 : 262 + (i % 3) * 22 - row * 26;
     c.save();
     c.translate(x + (ally.role === 'melee' ? p * 90 : p * 8), y);
     shadow(c, 30);

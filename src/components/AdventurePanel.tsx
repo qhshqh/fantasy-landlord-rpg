@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronsDown, ChevronsUp, Lock } from 'lucide-react';
+import { ChevronsDown, ChevronsUp, Lock, RotateCcw } from 'lucide-react';
 import { SKILLS, ZONES } from '../data/gameData';
 import { CODEX_STEPS, difficultyName } from '../data/rpgData';
 import { art } from '../data/townData';
@@ -85,6 +85,9 @@ export const AdventurePanel: React.FC<{ state: SaveState; actions: GameActions }
         );
       })}
       <div className="muted-sm">몬스터 도감 ★ 하나마다 공격력 +0.5%, 골드 +1%. 약점 스킬로 때리면 피해 1.5배!</div>
+      <button className="btn-outline reset-btn" onClick={actions.reset}>
+        <RotateCcw size={14} /> 처음부터 다시 시작
+      </button>
     </>
   );
 };
