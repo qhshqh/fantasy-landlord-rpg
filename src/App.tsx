@@ -171,8 +171,7 @@ export function App() {
                 <div className="zone-overlay-top">
                   <div className="zone-badge">
                     <div className="zone-title">
-                      {state.difficulty > 0 && `[${difficultyName(state.difficulty)}] `}
-                      {zone.id + 1}구역 · {zone.name}
+                      {difficultyName(state.difficulty)} {zone.id + 1}구역 · {zone.name}
                     </div>
                     <div className="zone-sub">
                       {hud.enemyIsBoss

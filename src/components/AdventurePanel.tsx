@@ -6,26 +6,18 @@ import { art } from '../data/townData';
 import type { SaveState } from '../types/game';
 import type { GameActions } from '../useGame';
 import { formatNum } from '../utils/format';
-import { isZoneUnlocked, lastStage, openDifficulties } from '../utils/rpg';
+import { isZoneUnlocked, lastStage } from '../utils/rpg';
 
 export const AdventurePanel: React.FC<{ state: SaveState; actions: GameActions }> = ({ state, actions }) => {
-  const open = openDifficulties(state);
   return (
     <>
       <div className="card">
-        <b className="card-title">난이도 · {difficultyName(state.difficulty)}</b>
+        <b className="card-title">
+          {difficultyName(state.difficulty)} {state.currentZone + 1}구역 · 스테이지 {Math.min(lastStage(state.difficulty), state.stageInZone)} / {lastStage(state.difficulty)}
+        </b>
         <div className="muted-sm">
-          구역마다 스테이지 {lastStage(state.difficulty)}개. {ZONES.length}구역 보스까지 이기면 자동으로 {difficultyName(state.difficulty + 1)} 1구역이 시작됩니다.
+          {ZONES.length}구역 보스까지 이기면 {difficultyName(state.difficulty + 1)} 1구역으로 이어집니다.
         </div>
-        {open.length > 1 && (
-          <div className="btn-group difficulty-row">
-            {open.map((d) => (
-              <button key={d} className="btn-outline" aria-pressed={d === state.difficulty} onClick={() => actions.changeDifficulty(d)}>
-                {difficultyName(d)}
-              </button>
-            ))}
-          </div>
-        )}
       </div>
 
       {ZONES.map((z) => {

@@ -50,9 +50,12 @@ const DIFFICULTY_GOLD = 10000;
 const RAMP_WORLDS = 8;
 const HP_RAMP = 3;
 const ATK_RAMP = 1.7;
+// By then gold buys less power per world than monsters gain, so their HP grows this much slower
+const EASE_FROM_WORLD = 13;
+const HP_EASE = 0.75;
 export const KILLS_PER_STAGE = 8;
 /** Stages before the zone boss, per difficulty; the last entry covers everything above. */
-const STAGES = [30, 40, 50];
+const STAGES = [30, 40, 50, 60];
 // How much stronger the last stage of a zone is than its first. Growth is even, so no stage is a wall.
 const STAGE_HP = 14;
 const STAGE_ATK = 2.5;
@@ -87,10 +90,10 @@ export interface Enemy {
 export const worldPower = (difficulty: number, zone: number) => difficulty * ZONES_PER_DIFFICULTY + zone;
 
 export const isZoneUnlocked = (s: SaveState, zone: number) => zone <= s.maxUnlockedZone;
-/** Buildings and guild members open by the furthest world ever reached, so going back never closes them. */
+/** Buildings and guild members open by the furthest world reached. */
 export const isContentUnlocked = (s: SaveState, world: number): boolean =>
-  world <= Math.max(worldPower(s.difficulty, s.maxUnlockedZone), ...Object.entries(s.places).map(([d, p]) => worldPower(Number(d), p.maxUnlockedZone)));
-/** e.g. "[어려움] 고블린 게이트", the place that opens a building. */
+  world <= worldPower(s.difficulty, s.maxUnlockedZone);
+/** e.g. "[보통] 고블린 게이트", the place that opens a building. */
 export const worldName = (world: number): string => {
   const difficulty = Math.floor(world / ZONES_PER_DIFFICULTY);
   return `${difficulty > 0 ? `[${difficultyName(difficulty)}] ` : ''}${ZONES[world % ZONES_PER_DIFFICULTY].name}`;
@@ -99,12 +102,6 @@ export const worldName = (world: number): string => {
 export const lastStage = (difficulty: number): number => STAGES[Math.min(difficulty, STAGES.length - 1)];
 /** The boss waits right after the last stage. */
 export const bossStage = (difficulty: number): number => lastStage(difficulty) + 1;
-const canRaiseDifficulty = (s: SaveState): boolean => s.bossesDefeated.includes(ZONES.length - 1);
-/** Every difficulty the player has reached, lowest first. */
-export function openDifficulties(s: SaveState): number[] {
-  const highest = Math.max(s.difficulty + (canRaiseDifficulty(s) ? 1 : 0), ...Object.keys(s.places).map(Number));
-  return Array.from({ length: highest + 1 }, (_, d) => d);
-}
 
 export function createEnemy(
   zoneId: number,
@@ -116,6 +113,7 @@ export function createEnemy(
   const zone = ZONES[zoneId] ?? ZONES[0];
   const power = worldPower(difficulty, zoneId);
   const ramps = Math.min(power, RAMP_WORLDS);
+  const ease = HP_EASE ** Math.max(0, power - EASE_FROM_WORLD);
   const isBoss = stage > lastStage(difficulty);
   const depth = Math.min(1, (stage - 1) / (lastStage(difficulty) - 1)); // 0 at the first stage, 1 at the last
   const def = isBoss ? zone.boss : zone.monsters[Math.floor(rng() * zone.monsters.length)];
@@ -126,7 +124,7 @@ export function createEnemy(
       : null;
   const e = elite ? ELITES[elite] : { name: '', hp: 1, atk: 1, gold: 1, speed: 1 };
   const maxHp = Math.floor(
-    zone.baseHp * HP_BASE * (isBoss ? BOSS_HP : STAGE_HP ** depth) * e.hp * Math.pow(DIFFICULTY_HP, difficulty) * Math.pow(HP_RAMP, ramps)
+    zone.baseHp * HP_BASE * (isBoss ? BOSS_HP : STAGE_HP ** depth) * e.hp * Math.pow(DIFFICULTY_HP, difficulty) * Math.pow(HP_RAMP, ramps) * ease
   );
   return {
     def,
@@ -158,23 +156,15 @@ export function nextStage(s: Pick<SaveState, 'stageInZone' | 'autoAdvance' | 'bo
 export const retreatStage = (s: Pick<SaveState, 'stageInZone' | 'difficulty'>): number =>
   Math.min(lastStage(s.difficulty), Math.max(1, s.stageInZone - 1));
 
-/** What changes when the hunt moves to another difficulty, or null when that is not open. Each one keeps its own progress. */
-export function switchDifficulty(s: SaveState, next: number): (Place & Pick<SaveState, 'difficulty' | 'places'>) | null {
-  if (next === s.difficulty || !openDifficulties(s).includes(next)) return null;
-  const { currentZone, maxUnlockedZone, stageInZone, bossesDefeated, bossFailed } = s;
-  const isNew = next > s.difficulty;
-  const zone = isNew ? 0 : ZONES.length - 1;
-  // Saves from before progress was kept have no place for a lower difficulty, but it was cleared
-  const start: Place = {
-    currentZone: zone,
-    maxUnlockedZone: zone,
-    stageInZone: 1,
-    bossesDefeated: isNew ? [] : ZONES.map((z) => z.id),
-    bossFailed: false,
-  };
-  const places = { ...s.places, [s.difficulty]: { currentZone, maxUnlockedZone, stageInZone, bossesDefeated, bossFailed } };
-  return { ...(s.places[next] ?? start), difficulty: next, places };
-}
+/** What changes when the last zone boss falls: the next difficulty starts at its first stage. */
+export const nextDifficulty = (difficulty: number): Place & Pick<SaveState, 'difficulty'> => ({
+  difficulty: difficulty + 1,
+  currentZone: 0,
+  maxUnlockedZone: 0,
+  stageInZone: 1,
+  bossesDefeated: [],
+  bossFailed: false,
+});
 
 /** Stages in all the difficulties before this one. */
 const stagesBefore = (difficulty: number): number =>
@@ -188,7 +178,7 @@ export function stageProgress(s: SaveState): number {
   return stagesBefore(s.difficulty) + Math.max(zones * last, s.currentZone * last + Math.min(last, s.stageInZone - 1));
 }
 
-/** Reads a stageProgress number back as the stage being played, e.g. "악몽 3-12" for zone 3, stage 12. */
+/** Reads a stageProgress number back as the stage being played, e.g. "쉬움 3-12" for zone 3, stage 12. */
 export function stageLabel(progress: number): string {
   let difficulty = 0;
   while (stagesBefore(difficulty + 1) <= progress) difficulty++;
@@ -489,7 +479,7 @@ function readPlace(raw: Partial<Place>, difficulty: number): Place {
 }
 
 /** Merges any older or damaged save with today's defaults. Saves from before hero levels get a head start. */
-export function migrateSave(raw: Partial<SaveState>): SaveState {
+export function migrateSave({ places, ...raw }: Partial<SaveState> & { places?: Record<string, Partial<Place> | null> }): SaveState {
   const init = createInitialState();
   const s: SaveState = {
     ...init,
@@ -521,10 +511,15 @@ export function migrateSave(raw: Partial<SaveState>): SaveState {
   s.gems = num(raw.gems, 0);
   s.heroXp = num(raw.heroXp, 0);
   s.difficulty = Math.floor(num(raw.difficulty, 0));
-  Object.assign(s, readPlace(raw, s.difficulty));
-  s.places = Object.fromEntries(
-    Object.entries(raw.places ?? {}).flatMap(([d, p]) => (p && num(Number(d), -1) >= 0 ? [[d, readPlace(p, Number(d))]] : []))
-  );
+  let place: Partial<Place> = raw;
+  // Difficulties used to be picked by hand; a save parked on a lower one goes on from the furthest
+  for (const [d, p] of Object.entries(places ?? {})) {
+    if (p && Number(d) > s.difficulty) {
+      s.difficulty = Math.floor(Number(d));
+      place = p;
+    }
+  }
+  Object.assign(s, readPlace(place, s.difficulty));
   s.bestProgress = Math.max(Math.floor(num(raw.bestProgress, 0)), stageProgress(s));
 
   if (raw.heroLevel === undefined) {

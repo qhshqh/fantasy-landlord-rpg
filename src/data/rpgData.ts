@@ -27,9 +27,9 @@ export const OFFLINE_MAX_SEC = 8 * 3600;
 export const CODEX_STEPS = [10, 50, 200];
 export const ZONES_PER_DIFFICULTY = 6;
 
-export const DIFFICULTY_NAMES = ['보통', '어려움', '악몽', '지옥', '신화'];
+export const DIFFICULTY_NAMES = ['쉬움', '보통', '어려움', '악몽'];
 export const difficultyName = (d: number) =>
-  DIFFICULTY_NAMES[d] ?? `신화 ${d - DIFFICULTY_NAMES.length + 2}`;
+  DIFFICULTY_NAMES[d] ?? `악몽+${d - DIFFICULTY_NAMES.length + 1}`;
 
 export const HERO_STATS: Record<HeroStat, { name: string; color: string; desc: string; bonus: NpcBonus }> = {
   str: { name: '힘', color: '#fb7185', desc: '공격력 +1.5%', bonus: { atkPct: 1.5 } },
@@ -258,8 +258,8 @@ export const QUESTS: QuestDef[] = [
   { title: '마왕군의 그림자', speaker: '마리리', race: 'demon', story: '옛 직장 상사를 치는 기분이라… 아주 좋네요. 계약서는 제가 쓸게요.', goal: 'worldIndex', target: 5, goalText: '심연의 기사단장 격파', gems: 20, item: 'epic' },
   { title: '명장의 손길', speaker: '차볼칸', race: 'dwarf', story: '용의 비늘을 가르려면 이 정도 담금질로는 어림없지.', goal: 'forgeLevels', target: 120, goalText: '장비 강화 합계 120회', gems: 20 },
   { title: '탐욕의 고룡', speaker: '용이건', race: 'dragonkin', story: '파프니르는 황금에 눈이 먼 내 형제다. 끝을 내 다오, 건물주여.', goal: 'worldIndex', target: 6, goalText: '탐욕의 고룡 파프니르 격파', gems: 50, item: 'legendary' },
-  { title: '악몽의 문', speaker: '용이건', race: 'dragonkin', story: '형제의 피가 악몽의 문을 열었다. 모험 탭에서 다음 난이도에 도전해라.', goal: 'worldIndex', target: 9, goalText: '악몽 난이도 3구역 정복', gems: 50, item: 'legendary' },
-  { title: '도시의 전설', speaker: '노숙자 톰', race: 'human', story: '백수였던 자네가… 허허. 이제 아이들이 자네 노래를 부른다네.', goal: 'worldIndex', target: 12, goalText: '악몽 난이도 완전 정복', gems: 100, item: 'legendary' },
+  { title: '더 깊은 문', speaker: '용이건', race: 'dragonkin', story: '형제의 피가 더 깊은 문을 열었다. 이제부터 만날 놈들은 지금까지와 다르다.', goal: 'worldIndex', target: 9, goalText: '보통 3구역 정복', gems: 50, item: 'legendary' },
+  { title: '도시의 전설', speaker: '노숙자 톰', race: 'human', story: '백수였던 자네가… 허허. 이제 아이들이 자네 노래를 부른다네.', goal: 'worldIndex', target: 12, goalText: '보통 6구역 정복', gems: 100, item: 'legendary' },
 ];
 
 export const BOUNTIES: { goal: Goal; target: number; text: string }[] = [

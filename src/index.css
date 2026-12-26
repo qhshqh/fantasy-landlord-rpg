@@ -1267,8 +1267,6 @@ select:focus-visible {
 .town-nav b { display: block; font-family: var(--font-title); font-size: 1.02rem; font-weight: 400; color: #ffe6a3; }
 .town-nav .icon-btn { justify-content: center; min-width: 40px; min-height: 40px; padding: 0; border-radius: 50%; }
 .town-nav .icon-btn:disabled { opacity: 0.3; }
-.difficulty-row { margin-top: 9px; }
-.difficulty-row .btn-outline { flex: 1; justify-content: center; min-height: 44px; }
 .btn-outline[aria-pressed='true'] { color: #3b2002; background: linear-gradient(180deg, #ffe795, #f5b52e 55%, #d98a13); border-color: #fff0b8; }
 .town-zoom { position: absolute; left: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 6px; z-index: 6; }
 .town-zoom .icon-btn { background: rgba(12, 14, 22, 0.85); }

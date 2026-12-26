@@ -337,7 +337,6 @@ export interface SaveState {
   bestProgress: number; // most stages ever cleared; ranks the player
   bossFailed: boolean; // lost to this zone boss; hunt the last stage until a rematch
   difficulty: number;
-  places: Record<number, Place>; // where the player left the other difficulties
   // Counters
   elitesKilled: number;
   bossKills: number;

@@ -83,7 +83,7 @@ import {
   rollItem,
   sellItems,
   stageProgress,
-  switchDifficulty,
+  nextDifficulty,
   worldPower,
   xpNeeded,
 } from './utils/rpg';
@@ -369,8 +369,8 @@ export function useGame() {
         currentZone: s.autoAdvance && nextZone < ZONES.length ? nextZone : s.currentZone,
       };
       // Past the last zone the hunt goes on in the next difficulty, from its first stage
-      const harder = s.autoAdvance && nextZone === ZONES.length ? switchDifficulty({ ...s, ...won }, s.difficulty + 1) : null;
-      if (harder) pushLog(`🌌 [${difficultyName(s.difficulty)}]을 끝까지 깼습니다! [${difficultyName(harder.difficulty)}] 난이도가 시작됩니다!`);
+      const harder = s.autoAdvance && nextZone === ZONES.length ? nextDifficulty(s.difficulty) : null;
+      if (harder) pushLog(`🌌 [${difficultyName(s.difficulty)}]을 끝까지 깼습니다! [${difficultyName(harder.difficulty)}] 1구역이 시작됩니다!`);
       goTo(harder ?? won);
       return;
     }
@@ -1099,13 +1099,6 @@ export function useGame() {
       if (!isZoneUnlocked(stateRef.current, zoneId)) return;
       goTo({ currentZone: zoneId, stageInZone: 1, bossFailed: false });
       pushLog(`🧭 [${ZONES[zoneId].name}] 구역으로 이동했습니다.`);
-    },
-
-    changeDifficulty(difficulty: number) {
-      const next = switchDifficulty(stateRef.current, difficulty);
-      if (!next) return;
-      goTo(next);
-      pushLog(`🌌 [${difficultyName(next.difficulty)}] 난이도에 들어섰습니다!`);
     },
 
     upgradeBuilding(id: BuildingId, levels = 1) {

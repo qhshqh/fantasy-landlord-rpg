@@ -133,7 +133,7 @@ export const BUILDINGS: BuildingDef[] = [
     maxSlots: 3,
     passivePerLevel: { allStatPct: 12 },
   },
-  // Second town, for players past normal difficulty
+  // Second town, for players past the first difficulty
   {
     id: 'dock',
     name: '게이트 하역장',
@@ -930,7 +930,6 @@ export function createInitialState(): SaveState {
     bestProgress: 0,
     bossFailed: false,
     difficulty: 0,
-    places: {},
     elitesKilled: 0,
     bossKills: 0,
     skillsCast: 0,
