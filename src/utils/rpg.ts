@@ -19,13 +19,17 @@ import {
   RARITY_ORDER,
   SLOT_MAIN,
   STAT_POINTS_PER_LEVEL,
+  WEAPON_NAMES,
   ZONES_PER_DIFFICULTY,
 } from '../data/rpgData';
+import { WEAPON_KIND } from '../data/heroRig';
 import type {
   Bounty,
+  ClassId,
   DerivedStats,
   ElitePrefix,
   EquipSlot,
+  Gear,
   Goal,
   Item,
   MonsterDef,
@@ -188,6 +192,17 @@ export function rollItem(power: number, source: keyof typeof DROP_WEIGHTS | Rari
 
 export const dropChance = (foe: Enemy, dropMult: number) =>
   foe.isBoss || foe.elite ? 1 : Math.min(0.6, BASE_DROP_CHANCE * dropMult);
+
+/** The save stores sword names; other classes read the same item as their own weapon. */
+export function itemName(item: Item, heroClass: ClassId | null): string {
+  if (item.slot !== 'weapon') return item.name;
+  const at = ITEM_BASES.weapon.findIndex((base) => item.name.endsWith(base));
+  if (at < 0) return item.name;
+  return item.name.slice(0, -ITEM_BASES.weapon[at].length) + WEAPON_NAMES[WEAPON_KIND[heroClass ?? 'novice']][at];
+}
+
+export const gearLook = (equipped: SaveState['equipped']): Gear =>
+  Object.fromEntries(Object.entries(equipped).map(([slot, item]) => [slot, item.rarity]));
 
 /** One comparable number per item; slots share the same scale so it reads as "전투력". */
 export function itemScore(item: Item): number {

@@ -49,7 +49,6 @@ export function monster(c: Ctx, s: Scene, t: number, calm: boolean, screenTop: n
   c.restore();
 
   const top = Math.max(screenTop + 40, GROUND - height - hover - 10);
-  label(c, s.enemyIsBoss ? `BOSS · ${s.enemyName}` : s.enemyName, x, top, s.enemyIsBoss ? gold : white, 14);
   if (charge > 0) {
     c.save();
     c.translate(x - height * 0.55, top + 34);

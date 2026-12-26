@@ -6,7 +6,8 @@ import { art } from '../data/townData';
 import type { BuildingId, DerivedStats, SaveState } from '../types/game';
 import type { GameActions } from '../useGame';
 import { formatNum, getBuildingCost, getBuildingUnlockedSlots, getNpcUpgradeCost } from '../utils/format';
-import { classTier, isContentUnlocked } from '../utils/rpg';
+import { classTier, gearLook, isContentUnlocked } from '../utils/rpg';
+import { HeroFigure } from './HeroFigure';
 import type { TownPick } from './TownMap';
 
 const SLOT_LEVELS = [1, 4, 10];
@@ -170,7 +171,7 @@ export const NpcSheet: React.FC<SheetProps & { id: string }> = ({ id, state, act
 
 export const HeroSheet: React.FC<{ state: SaveState; stats: DerivedStats }> = ({ state, stats }) => (
   <>
-    <img className="sheet-art person" src={art.hero(state.heroClass)} alt="" />
+    <HeroFigure className="sheet-art person" heroClass={state.heroClass} gear={gearLook(state.equipped)} />
     <h3>
       {state.heroClass ? CLASSES[state.heroClass].tierNames[classTier(state.heroLevel)] : '모험가'}{' '}
       <span className="badge badge-gold">Lv.{state.heroLevel}</span>

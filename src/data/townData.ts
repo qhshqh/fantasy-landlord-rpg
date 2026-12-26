@@ -1,4 +1,4 @@
-import type { BuildingId } from '../types/game';
+import type { BuildingId, ClassId, Rarity, SkillId } from '../types/game';
 import { ZONES } from './gameData';
 
 /** The painted map is 1536x1024; every position below is measured on it. */
@@ -27,7 +27,11 @@ export const art = {
   map: `${dir}town/map.webp`,
   building: (id: BuildingId) => `${dir}buildings/${id}.webp`,
   npc: (id: string) => `${dir}npcs/${id}.webp`,
-  hero: (id: string | null, pose: 'idle' | 'attack' = 'idle') => `${dir}heroes/${id ?? 'novice'}-${pose}.webp`,
+  /** The bare hero in this class's armour of that rarity: no weapon, helm or cloak. */
+  body: (id: string | null, armor: Rarity, pose: 'idle' | 'attack') => `${dir}heroes/${id ?? 'novice'}-${armor}-${pose}.webp`,
+  /** Used both as an inventory icon and as a layer on the hero. */
+  gear: (kind: string, rarity: Rarity) => `${dir}gear/${kind}-${rarity}.webp`,
+  icon: (name: string) => `${dir}icons/${name}.webp`,
   /** Elites carry a prefix ("거대한 들쥐"), so match on the end of the name. */
   monster: (name: string) => {
     const file = MONSTER_FILES.get(name) ?? [...MONSTER_FILES].find(([base]) => name.endsWith(base))?.[1];
@@ -35,3 +39,7 @@ export const art = {
   },
   zone: (id: number) => `${dir}battle/zone${id}.webp`,
 };
+
+/** The ultimate wears the class's own icon, or a lock before the hero has a class. */
+export const skillIcon = (id: SkillId, heroClass: ClassId | null): string =>
+  id === 'class_ultimate' ? `skill-${heroClass ?? 'lock'}` : `skill-${id}`;

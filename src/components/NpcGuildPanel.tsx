@@ -82,7 +82,7 @@ export const NpcGuildPanel: React.FC<NpcGuildPanelProps> = ({
         return (
           <div key={n.id} className={`card ${!unlocked ? 'locked' : ''}`}>
             <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-              <NpcPortrait race={n.race} npcId={n.id} size={54} />
+              <NpcPortrait race={n.race} npcId={n.id} size={68} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                   <span style={{ fontWeight: 900, fontSize: '0.94rem' }}>{n.name}</span>

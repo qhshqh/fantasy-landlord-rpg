@@ -29,6 +29,9 @@ export type SkillId =
 
 export type EquipSlot = 'weapon' | 'armor' | 'helm' | 'boots' | 'ring' | 'cloak';
 
+/** What the hero visibly wears: the rarity in each filled slot. */
+export type Gear = Partial<Record<EquipSlot, Rarity>>;
+
 export type ClassId = 'knight' | 'berserker' | 'mage' | 'shadow';
 
 export type HeroStat = 'str' | 'vit' | 'agi' | 'int' | 'luk';
@@ -380,7 +383,7 @@ export interface BattleSnapshot {
   frenzyActive: boolean;
   heroClass: ClassId | null;
   heroTier: number; // class tier 0..2
-  gear: Partial<Record<EquipSlot, Rarity>>;
+  gear: Gear;
   shake: number; // 0..1 screen shake strength
   difficulty: number;
   allyNpcs: {

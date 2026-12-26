@@ -1,20 +1,20 @@
 import React from 'react';
 import { RARITY_META } from '../data/gameData';
 import { AFFIXES, LEGENDS, POWER_DESC } from '../data/rpgData';
-import type { Item } from '../types/game';
+import type { ClassId, Item } from '../types/game';
 import { formatNum } from '../utils/format';
-import { itemScore } from '../utils/rpg';
+import { itemName, itemScore } from '../utils/rpg';
 import { ItemIcon } from './ItemIcon';
 
 /** Name, main stats, affixes and legendary power. Shows the score difference when compared to a worn item. */
-export const ItemDetail: React.FC<{ item: Item; compare?: Item }> = ({ item, compare }) => {
+export const ItemDetail: React.FC<{ item: Item; compare?: Item; heroClass: ClassId | null }> = ({ item, compare, heroClass }) => {
   const rarity = RARITY_META[item.rarity];
   const diff = compare ? itemScore(item) - itemScore(compare) : null;
   return (
     <div className="item-detail">
-      <ItemIcon slot={item.slot} rarity={item.rarity} size={46} />
+      <ItemIcon slot={item.slot} rarity={item.rarity} heroClass={heroClass} size={60} />
       <div>
-        <b style={{ color: rarity.color }}>{item.name}</b>
+        <b style={{ color: rarity.color }}>{itemName(item, heroClass)}</b>
         <div className="muted-sm">
           {rarity.label} · 전투력 {formatNum(itemScore(item))}
           {diff !== null && diff !== 0 && (

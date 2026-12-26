@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import test from 'node:test';
 import { BUILDINGS, createInitialState, NPCS, SKILLS, ZONES } from '../src/data/gameData';
-import { ACHIEVEMENTS, CLASSES, INVENTORY_MAX, LEGENDS, QUESTS, RARITY_AFFIXES } from '../src/data/rpgData';
+import { ACHIEVEMENTS, CLASSES, INVENTORY_MAX, LEGENDS, QUESTS, RARITY_AFFIXES, RARITY_ORDER, RELICS } from '../src/data/rpgData';
 import { cameraFor } from '../src/components/battle/camera';
-import { art } from '../src/data/townData';
-import type { SaveState } from '../src/types/game';
+import { WEAPON_KIND } from '../src/data/heroRig';
+import { art, skillIcon } from '../src/data/townData';
+import type { ClassId, SaveState } from '../src/types/game';
 import { computeDerivedStats, formatNum } from '../src/utils/format';
 import * as rpg from '../src/utils/rpg';
 import { seededRng, simulate } from './simulate';
@@ -48,6 +49,14 @@ test('equipping swaps the worn item back into the bag and raises stats', () => {
   s = rpg.equipItem(s, items[1].id);
   assert.equal(s.equipped.weapon?.id, items[1].id);
   assert.deepEqual(s.inventory.map((i) => i.id), [items[0].id]);
+});
+
+test('a weapon is named after what the class swings, other gear keeps its name', () => {
+  const item = { ...rpg.rollItem(0, 'epic', seededRng(3)), slot: 'weapon' as const, name: '날카로운 고블린 대검' };
+  assert.equal(rpg.itemName(item, 'knight'), '날카로운 고블린 대검');
+  assert.equal(rpg.itemName(item, 'mage'), '날카로운 고블린 대현자지팡이');
+  assert.equal(rpg.itemName({ ...item, name: LEGENDS.weapon.name }, 'mage'), LEGENDS.weapon.name);
+  assert.equal(rpg.itemName({ ...item, slot: 'helm', name: '튼튼한 요정 투구' }, 'mage'), '튼튼한 요정 투구');
 });
 
 test('a worn legendary turns its power on', () => {
@@ -161,12 +170,19 @@ test('large numbers read in Korean units', () => {
   assert.deepEqual([0, 999.9, 9999, 12345, 1234567, 3.3e8, 5e24].map(formatNum), ['0', '999', '9,999', '1.23만', '123만', '3.30억', '5.00e24']);
 });
 
-test('every building, person, monster and zone has its picture', () => {
+test('every building, person, monster, zone, piece of gear and icon has its picture', () => {
+  const classes = [null, ...Object.keys(CLASSES)] as (ClassId | null)[];
   const urls = [
     art.map,
     ...BUILDINGS.map((b) => art.building(b.id)),
     ...NPCS.map((n) => art.npc(n.id)),
-    ...[null, ...Object.keys(CLASSES)].flatMap((c) => [art.hero(c, 'idle'), art.hero(c, 'attack')]),
+    ...RARITY_ORDER.flatMap((r) => [
+      ...classes.flatMap((c) => [art.body(c, r, 'idle'), art.body(c, r, 'attack')]),
+      ...[...Object.values(WEAPON_KIND), 'armor', 'helm', 'boots', 'ring', 'cloak'].map((kind) => art.gear(kind, r)),
+    ]),
+    ...classes.flatMap((c) => SKILLS.map((k) => art.icon(skillIcon(k.id, c)))),
+    ...Object.keys(RELICS).map((id) => art.icon(`relic-${id}`)),
+    ...['gold', 'gem', 'chest', 'quests', 'hero', 'gear', 'npcs', 'adventure', 'relics'].map((name) => art.icon(`ui-${name}`)),
     ...ZONES.flatMap((z) => [art.zone(z.id), ...[...z.monsters, z.boss].map((m) => art.monster(m.name))]),
   ];
   assert.deepEqual(urls.filter((u) => !existsSync(`public${u}`)), []);

@@ -6,6 +6,7 @@ import { background } from './battle/background';
 import { hero } from './battle/hero';
 import { allies } from './battle/allies';
 import { monster } from './battle/monster';
+import { heroSprite } from './battle/heroSprite';
 import { cameraFor } from './battle/camera';
 import { effects } from './battle/effects';
 import { image } from './battle/sprites';
@@ -34,14 +35,16 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({ snapshotRef }) => {
         canvas.width = width;
         canvas.height = height;
         ctx.lineJoin = ctx.lineCap = 'round';
+        ctx.imageSmoothingQuality = 'high';
       }
       const cam = cameraFor(canvas.width / canvas.height);
-      if (loaded !== `${s.zoneId}${s.heroClass}`) {
-        // Fetch what this zone will need, so nobody pops in half-loaded
-        loaded = `${s.zoneId}${s.heroClass}`;
+      const needs = `${s.zoneId}${s.heroClass}${Object.values(s.gear)}`;
+      if (loaded !== needs) {
+        // Fetch what this zone and outfit will need, so nobody pops in half-loaded
+        loaded = needs;
         const { monsters, boss } = ZONES[s.zoneId];
         [...monsters, boss].forEach((m) => image(art.monster(m.name)));
-        image(art.hero(s.heroClass, 'attack'));
+        heroSprite(s.heroClass, s.gear, 'attack');
       }
       const calm = reduced.matches;
       const t = calm ? 0 : time / 1000;
@@ -53,7 +56,7 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({ snapshotRef }) => {
       hero(ctx, s, t, calm);
       monster(ctx, s, t, calm, cam.y);
       if (cam.tall) allies(ctx, s, t, true); // on phones they stand in front, using the extra height
-      effects(ctx,s,calm);
+      effects(ctx, s, calm, cam);
       rafId = requestAnimationFrame(render);
     };
     rafId = requestAnimationFrame(render);

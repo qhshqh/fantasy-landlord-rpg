@@ -1,3 +1,4 @@
+import type { WeaponKind } from './heroRig';
 import type {
   ClassDef,
   ClassId,
@@ -85,15 +86,15 @@ export const CLASSES: Record<ClassId, ClassDef> = {
   },
 };
 
-export const RELICS: Record<RelicId, { name: string; icon: string; desc: string; bonus: NpcBonus; max: number }> = {
-  seal: { name: '왕의 인장', icon: '👑', desc: '공격력 +8%', bonus: { atkPct: 8 }, max: 50 },
-  grail: { name: '생명의 성배', icon: '🏆', desc: '최대 HP +8%', bonus: { hpPct: 8 }, max: 50 },
-  apple: { name: '황금 사과', icon: '🍎', desc: '골드 획득 +10%', bonus: { goldGainPct: 10 }, max: 50 },
-  ledger: { name: '황제의 장부', icon: '📜', desc: '전체 월세 +10%', bonus: { globalRentPct: 10 }, max: 50 },
-  fang: { name: '용사냥꾼의 송곳니', icon: '🦷', desc: '보스 피해 +10%', bonus: { bossDmgPct: 10 }, max: 50 },
-  tome: { name: '지혜의 서', icon: '📖', desc: '경험치 +10%', bonus: { xpPct: 10 }, max: 30 },
-  rabbit: { name: '행운의 토끼발', icon: '🐾', desc: '장비 드롭 +6%', bonus: { dropPct: 6 }, max: 20 },
-  hourglass: { name: '시간의 모래시계', icon: '⏳', desc: '재사용 대기시간 -2%', bonus: {}, max: 15 },
+export const RELICS: Record<RelicId, { name: string; desc: string; bonus: NpcBonus; max: number }> = {
+  seal: { name: '왕의 인장', desc: '공격력 +8%', bonus: { atkPct: 8 }, max: 50 },
+  grail: { name: '생명의 성배', desc: '최대 HP +8%', bonus: { hpPct: 8 }, max: 50 },
+  apple: { name: '황금 사과', desc: '골드 획득 +10%', bonus: { goldGainPct: 10 }, max: 50 },
+  ledger: { name: '황제의 장부', desc: '전체 월세 +10%', bonus: { globalRentPct: 10 }, max: 50 },
+  fang: { name: '용사냥꾼의 송곳니', desc: '보스 피해 +10%', bonus: { bossDmgPct: 10 }, max: 50 },
+  tome: { name: '지혜의 서', desc: '경험치 +10%', bonus: { xpPct: 10 }, max: 30 },
+  rabbit: { name: '행운의 토끼발', desc: '장비 드롭 +6%', bonus: { dropPct: 6 }, max: 20 },
+  hourglass: { name: '시간의 모래시계', desc: '재사용 대기시간 -2%', bonus: {}, max: 15 },
 };
 export const relicCost = (level: number) => 5 + level * 3;
 
@@ -132,6 +133,13 @@ export const ITEM_BASES: Record<EquipSlot, [string, string, string]> = {
   boots: ['장화', '강철장화', '비룡장화'],
   ring: ['반지', '인장반지', '마도반지'],
   cloak: ['망토', '비단망토', '제왕망토'],
+};
+
+export const WEAPON_NAMES: Record<WeaponKind, [string, string, string]> = {
+  sword: ITEM_BASES.weapon,
+  axe: ['손도끼', '전투도끼', '양날도끼'],
+  staff: ['나무지팡이', '수정지팡이', '대현자지팡이'],
+  dagger: ['단도', '비수', '그림자검'],
 };
 
 export const LEGENDS: Record<EquipSlot, { name: string; power: LegendPower }> = {

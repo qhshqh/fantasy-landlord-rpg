@@ -6,7 +6,7 @@
 .reset-btn { align-self: center; margin-top: 6px; }
 
 @media (max-width: 760px) {
-  :root { --nav: calc(60px + env(safe-area-inset-bottom)); }
+  :root { --nav: calc(66px + env(safe-area-inset-bottom)); }
   html, body, #root { height: 100%; min-height: 0; overflow: hidden; overscroll-behavior: none; }
   button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
   .wide-only { display: none; }
@@ -39,17 +39,17 @@
   .boss-btn { min-height: 44px; }
 
   .hud-bars { gap: 10px; padding: 6px 10px; }
-  .hud-bars .muted-sm { font-size: 0.66rem; line-height: 1.2; }
+  .bar-label { gap: 6px; }
+  .bar-label span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .bar-label { font-size: 0.72rem; }
 
   .skills-grid { gap: 6px; padding: 7px 8px; }
-  .skill-btn { min-height: 62px; padding: 7px 2px 5px; gap: 1px; }
   .skill-hotkey, .skill-sub { display: none; }
   .skill-name { font-size: 0.68rem; line-height: 1.15; }
 
   .controls { display: grid; grid-template-columns: 1.3fr 1.5fr 0.8fr 0.8fr; gap: 6px; padding: 0 8px 7px; }
   .controls .hustle-row { display: contents; }
-  .controls button { min-width: 0; min-height: 48px; padding: 4px; font-size: 0.8rem; line-height: 1.2; white-space: normal; word-break: keep-all; }
+  .controls button { min-width: 0; min-height: 48px; padding: 4px; font-size: 0.98rem; line-height: 1.2; white-space: normal; word-break: keep-all; }
   .controls .auto-toggle { flex-direction: column; gap: 2px; font-size: 0.68rem; }
 
   .quest-strip { width: calc(100% - 16px); min-height: 40px; margin: 0 8px 7px; padding: 5px 11px; font-size: 0.78rem; }
@@ -64,11 +64,10 @@
     flex-shrink: 0;
     height: var(--nav);
     padding-bottom: env(safe-area-inset-bottom);
-    background: #0c0f18;
-    border-top: 1px solid var(--border-gold);
+    border-top: 2px solid var(--gold-dim);
     border-bottom: 0;
   }
-  .tab-btn { padding: 6px 0; font-size: 0.72rem; border-bottom: 0; }
+  .tab-btn { padding: 3px 0; font-size: 0.72rem; }
   /* Nothing is "current" while the menu is shut */
   .side:not(.open) .tab-btn.active { color: var(--text-muted); background: none; border-color: transparent; }
 
@@ -81,14 +80,15 @@
     z-index: 25;
     display: flex;
     flex-direction: column;
-    height: 66%;
-    background: linear-gradient(180deg, #1a2031, #0f121c);
+    height: 78%;
+    background: linear-gradient(180deg, #20284a, #10142a);
     border-top: 2px solid var(--gold);
     border-radius: 18px 18px 0 0;
     box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.7);
     animation: menuUp 0.2s ease-out;
   }
-  .side-head { display: flex; align-items: center; justify-content: space-between; padding: 7px 8px 7px 16px; color: #ffe6a3; font-size: 1.05rem; border-bottom: 1px solid var(--border-subtle); }
+  .side-head b { font-weight: 400; }
+  .side-head { display: flex; align-items: center; justify-content: space-between; padding: 7px 8px 7px 16px; color: #ffe6a3; font-family: var(--font-title); font-size: 1.25rem; border-bottom: 1px solid var(--border-subtle); }
   .side-head .icon-btn { min-width: 44px; min-height: 44px; justify-content: center; }
   .side-body .tab-content { flex: 1; min-height: 0; max-height: none; padding: 10px; overscroll-behavior: contain; }
   .tab-content .btn-gold, .tab-content .btn-outline, .town-sheet .btn-gold, .town-sheet .btn-outline { min-height: 42px; }

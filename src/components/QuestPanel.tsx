@@ -13,6 +13,7 @@ import {
   mainQuestReward,
   nextAchievementTier,
 } from '../utils/rpg';
+import { GameIcon } from './GameIcon';
 import { NpcPortrait } from './NpcPortrait';
 
 const Progress: React.FC<{ value: number; target: number }> = ({ value, target }) => (
@@ -52,7 +53,7 @@ export const QuestPanel: React.FC<{ state: SaveState; actions: GameActions }> = 
           <Progress value={goalValue(state, quest.goal)} target={quest.target} />
           <div className="row-between">
             <span className="muted-sm">
-              보상: {formatNum(reward.gold)}G · 경험치 {formatNum(reward.xp)} · 💎{quest.gems}
+              보상: {formatNum(reward.gold)}G · 경험치 {formatNum(reward.xp)} · <GameIcon name="ui-gem" size={15} /> {quest.gems}
               {quest.item && <b style={{ color: RARITY_META[quest.item].color }}> · {RARITY_META[quest.item].label} 장비</b>}
             </span>
             <button className="btn-gold" disabled={goalValue(state, quest.goal) < quest.target} onClick={actions.claimQuest}>
@@ -75,7 +76,7 @@ export const QuestPanel: React.FC<{ state: SaveState; actions: GameActions }> = 
               <div>
                 <b>{BOUNTIES.find((t) => t.goal === b.goal)?.text}</b>
                 <div className="muted-sm">
-                  보상: {formatNum(bounty.gold)}G · 경험치 {formatNum(bounty.xp)} · 💎{BOUNTY_GEMS}
+                  보상: {formatNum(bounty.gold)}G · 경험치 {formatNum(bounty.xp)} · <GameIcon name="ui-gem" size={15} /> {BOUNTY_GEMS}
                 </div>
               </div>
               <button className="btn-gold" disabled={value < b.target} onClick={() => actions.claimBounty(b.goal)}>
@@ -102,7 +103,7 @@ export const QuestPanel: React.FC<{ state: SaveState; actions: GameActions }> = 
               </div>
               {next && (
                 <button className="btn-gold" disabled={!next.ready} onClick={() => actions.claimAchievement(a.id)}>
-                  💎{achievementGems(next.tier)}
+                  <GameIcon name="ui-gem" size={16} /> {achievementGems(next.tier)}
                 </button>
               )}
             </div>

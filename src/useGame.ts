@@ -55,6 +55,8 @@ import {
   claimBounty,
   claimQuest,
   classTier,
+  gearLook,
+  itemName,
   createEnemy,
   dropChance,
   equipBest,
@@ -292,9 +294,9 @@ export function useGame() {
       update(() => next);
       const meta = RARITY_META[item.rarity];
       spawnVfx('loot', ENEMY_X, 250, meta.color, 0.9);
-      if (sold === 'full') pushLog(`🎒 가방이 가득 차 [${item.name}]을(를) 팔았습니다.`);
+      if (sold === 'full') pushLog(`🎒 가방이 가득 차 [${itemName(item, next.heroClass)}]을(를) 팔았습니다.`);
       if (sold || item.rarity === 'common') return;
-      pushLog(`🎁 [${meta.label}] ${item.name} 획득!`);
+      pushLog(`🎁 [${meta.label}] ${itemName(item, next.heroClass)} 획득!`);
       if (item.rarity !== 'rare') {
         sfx.loot();
         setLoot(item);
@@ -315,7 +317,7 @@ export function useGame() {
     const gems = foe.isBoss ? (firstBossKill ? BOSS_FIRST_GEMS : 1) : foe.elite && Math.random() < ELITE_GEM_CHANCE ? 1 : 0;
 
     spawnText(468, 195, `${midas ? '미다스! ' : ''}+${formatNum(gold)}G`, '#facc15', midas ? 22 : 18);
-    if (gems > 0) spawnText(490, 170, `💎 +${gems}`, '#67e8f9', 17);
+    if (gems > 0) spawnText(490, 170, `보석 +${gems}`, '#67e8f9', 17);
     spawnVfx('coin', 468, 225, '#facc15', 0.6);
     spawnVfx('death', ENEMY_X, 245, foe.def.color, foe.isBoss ? 1 : 0.55);
 
@@ -388,9 +390,9 @@ export function useGame() {
       const snap = snapshotRef.current;
       snap.enemyHurtAnim = 1;
       if (isCrit || opts.skill) snap.shake = Math.max(snap.shake, opts.skill ? 0.45 : 0.2);
-      const label = `${isWeak ? '약점! ' : ''}${opts.label ?? ''}${isCrit ? '💥 ' : ''}${formatNum(dmg)}`;
+      const label = `${isWeak ? '약점! ' : ''}${opts.label ?? ''}${isCrit ? '치명타! ' : ''}${formatNum(dmg)}`;
       const color = opts.color ?? (isWeak ? '#fb923c' : isCrit ? '#fde047' : opts.skill ? '#f472b6' : '#ffffff');
-      spawnText(ENEMY_X, 210, label, color, isCrit || opts.skill ? 20 : 15);
+      spawnText(ENEMY_X, opts.skill ? 182 : 212, label, color, isCrit || opts.skill ? 20 : 15);
 
       if (foe.isBoss && !foe.enraged && foe.hp > 0 && foe.hp < foe.maxHp / 2) {
         foe.enraged = true;
@@ -564,7 +566,7 @@ export function useGame() {
         localStorage.setItem(SAVE_KEY, JSON.stringify({ ...stateRef.current, lastSeen: Date.now() }));
         failed = false;
       } catch (err) {
-        if (!failed) pushLog('⚠️ 저장에 실패했습니다. 브라우저 저장 공간을 확인해 주세요.');
+        if (!failed) pushLog('저장에 실패했습니다. 브라우저 저장 공간을 확인해 주세요.');
         failed = true;
         console.error(err);
       }
@@ -629,7 +631,7 @@ export function useGame() {
         foe.charge = 0.01;
         // Auto mode only blocks half of them, so guarding by hand stays worth it.
         b.autoGuard = stateRef.current.autoSkill && Math.random() < 0.5;
-        spawnText(ENEMY_X, 150, '⚠️ 강공격 준비!', '#f87171', 19);
+        spawnText(ENEMY_X, 150, '강공격 준비!', '#f87171', 19);
       } else {
         enemyStrikes(false);
       }
@@ -725,7 +727,7 @@ export function useGame() {
         rankIndex: st.rankIndex,
         heroClass: s.heroClass,
         heroTier: classTier(s.heroLevel),
-        gear: Object.fromEntries(Object.entries(s.equipped).map(([slot, item]) => [slot, item.rarity])),
+        gear: gearLook(s.equipped),
         guardActive: b.guard > 0,
         shieldActive: buffsRef.current.shield > 0,
         blessingActive: buffsRef.current.blessing > 0,
@@ -819,7 +821,7 @@ export function useGame() {
       sfx.coin();
       const lucky = Math.random() < 0.14;
       const gain = stats.clickGold * (lucky ? 3 : 1);
-      spawnText(190, 225, `${lucky ? '🍀 ' : ''}+${formatNum(gain)}G`, '#facc15', lucky ? 19 : 15);
+      spawnText(190, 225, `${lucky ? '행운! ' : ''}+${formatNum(gain)}G`, '#facc15', lucky ? 19 : 15);
       spawnVfx('coin', 200, 240, '#facc15', 0.45);
       update((s) => ({ ...addGold(s, gain), clicks: s.clicks + 1 }));
     },
@@ -979,7 +981,7 @@ export function useGame() {
       if (next === s) return;
       sfx.bossVictory();
       update(() => next);
-      pushLog(`📜 퀘스트 [${QUESTS[s.questIndex].title}] 완료! +${formatNum(mainQuestReward(s).gold)}G${item ? ` · ${item.name}` : ''}`);
+      pushLog(`📜 퀘스트 [${QUESTS[s.questIndex].title}] 완료! +${formatNum(mainQuestReward(s).gold)}G${item ? ` · ${itemName(item, s.heroClass)}` : ''}`);
       if (item) setLoot(item);
     },
     claimBounty(goal: Goal) {

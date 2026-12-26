@@ -5,7 +5,8 @@ import { art, BUILDING_SPOTS, MAP_H, MAP_W, PLAZA } from '../data/townData';
 import type { BuildingId, DerivedStats, SaveState } from '../types/game';
 import type { GameActions } from '../useGame';
 import { formatNum, getBuildingCost } from '../utils/format';
-import { isContentUnlocked } from '../utils/rpg';
+import { gearLook, isContentUnlocked } from '../utils/rpg';
+import { HeroFigure } from './HeroFigure';
 import { BuildingSheet, HeroSheet, NpcSheet } from './TownSheets';
 
 export type TownPick = { kind: 'building'; id: BuildingId } | { kind: 'npc'; id: string } | { kind: 'hero' };
@@ -272,7 +273,7 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
           })}
 
           <button ref={setWalkerEl(HERO)} className="town-person lord" onClick={choose({ kind: 'hero' })} aria-label="내 영웅">
-            <img src={art.hero(state.heroClass)} alt="" draggable={false} />
+            <HeroFigure heroClass={state.heroClass} gear={gearLook(state.equipped)} />
             <span className="person-name">나</span>
           </button>
           {people.map((n) => {

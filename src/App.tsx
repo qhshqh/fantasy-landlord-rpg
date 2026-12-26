@@ -1,23 +1,14 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import {
-  Backpack,
   Building2,
-  Coins,
   Compass,
   Crown,
-  Flame,
-  Gem,
   HandCoins,
   Heart,
-  Lock,
   ScrollText,
   Shield,
   ShieldAlert,
-  Sparkles,
-  Star,
   Swords,
-  User,
-  Users,
   Volume2,
   VolumeX,
   X,
@@ -25,7 +16,7 @@ import {
 } from 'lucide-react';
 import { BUILDINGS, RANKS, SKILLS, ZONES } from './data/gameData';
 import { CLASS_LEVELS, CLASSES, CODEX_STEPS, difficultyName, QUESTS } from './data/rpgData';
-import type { SkillId } from './types/game';
+import { skillIcon } from './data/townData';
 import { formatNum, getBuildingCost } from './utils/format';
 import { claimableCount, classTier, goalValue, isContentUnlocked, isUpgrade, KILLS_PER_STAGE, knownSkill, xpNeeded } from './utils/rpg';
 import { useGame } from './useGame';
@@ -33,6 +24,7 @@ import { AdventurePanel } from './components/AdventurePanel';
 import { BattleCanvas } from './components/BattleCanvas';
 import { GearPanel } from './components/GearPanel';
 import { HeroPanel } from './components/HeroPanel';
+import { GameIcon } from './components/GameIcon';
 import { ItemDetail } from './components/ItemDetail';
 import { NpcGuildPanel } from './components/NpcGuildPanel';
 import { NpcPortrait } from './components/NpcPortrait';
@@ -41,22 +33,14 @@ import { RelicPanel } from './components/RelicPanel';
 import { TownMap } from './components/TownMap';
 
 const TABS = [
-  { id: 'quests', label: '퀘스트', icon: ScrollText },
-  { id: 'hero', label: '영웅', icon: User },
-  { id: 'gear', label: '장비', icon: Backpack },
-  { id: 'npcs', label: '동료', icon: Users },
-  { id: 'adventure', label: '모험', icon: Compass },
-  { id: 'relics', label: '유물', icon: Gem },
+  { id: 'quests', label: '퀘스트' },
+  { id: 'hero', label: '영웅' },
+  { id: 'gear', label: '장비' },
+  { id: 'npcs', label: '동료' },
+  { id: 'adventure', label: '모험' },
+  { id: 'relics', label: '유물' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
-
-const SKILL_ICONS: Record<SkillId, typeof Swords> = {
-  golden_slash: Swords,
-  crimson_meteor: Flame,
-  lords_blessing: Sparkles,
-  allied_frenzy: Users,
-  class_ultimate: Star,
-};
 
 const percent = (value: number, max: number) => `${Math.max(0, Math.min(100, (value / Math.max(1, max)) * 100))}%`;
 
@@ -109,14 +93,14 @@ export function App() {
 
         <div className="resource-bar">
           <div className="res-chip">
-            <Coins size={20} color="#facc15" />
+            <GameIcon name="ui-gold" size={26} />
             <div>
               <span className="res-label">골드 (+{formatNum(stats.totalRentPerSec)}/초)</span>
               <span className="res-val" style={{ color: '#fde047' }}>{formatNum(state.gold)}</span>
             </div>
           </div>
           <div className="res-chip">
-            <Gem size={19} color="#67e8f9" />
+            <GameIcon name="ui-gem" size={26} />
             <div>
               <span className="res-label">보석</span>
               <span className="res-val" style={{ color: '#a5f3fc' }}>{formatNum(state.gems)}</span>
@@ -170,7 +154,7 @@ export function App() {
                     </div>
                     <div className="zone-sub">
                       {hud.enemyIsBoss
-                        ? '👑 구역 보스전!'
+                        ? '구역 보스전!'
                         : `스테이지 ${state.stageInZone} / 5 · 처치 ${hud.stageKills} / ${KILLS_PER_STAGE}`}
                     </div>
                   </div>
@@ -179,10 +163,10 @@ export function App() {
                   </button>
                 </div>
                 <div className="buff-overlay">
-                  {buffTimers.goldRush > 0 && <span className="badge badge-gold">💰 수익 2배 {Math.ceil(buffTimers.goldRush)}초</span>}
-                  {buffTimers.blessing > 0 && <span className="badge badge-match">✨ 축복 {Math.ceil(buffTimers.blessing)}초</span>}
-                  {buffTimers.frenzy > 0 && <span className="badge badge-synergy">🔥 광폭화 {Math.ceil(buffTimers.frenzy)}초</span>}
-                  {buffTimers.shield > 0 && <span className="badge badge-gold">🛡️ 무적 {Math.ceil(buffTimers.shield)}초</span>}
+                  {buffTimers.goldRush > 0 && <span className="badge badge-gold">수익 2배 {Math.ceil(buffTimers.goldRush)}초</span>}
+                  {buffTimers.blessing > 0 && <span className="badge badge-match">축복 {Math.ceil(buffTimers.blessing)}초</span>}
+                  {buffTimers.frenzy > 0 && <span className="badge badge-synergy">광폭화 {Math.ceil(buffTimers.frenzy)}초</span>}
+                  {buffTimers.shield > 0 && <span className="badge badge-gold">무적 {Math.ceil(buffTimers.shield)}초</span>}
                 </div>
               </div>
             )}
@@ -193,12 +177,12 @@ export function App() {
                   <span style={{ color: '#6ee7b7' }}>
                     Lv.{state.heroLevel} {heroTitle}
                   </span>
-                  <span>
-                    {formatNum(hud.heroHp)} / {formatNum(stats.maxHp)}
-                  </span>
                 </div>
-                <div className="bar-track">
-                  <div className="bar-fill" style={{ width: percent(hud.heroHp, stats.maxHp), background: 'linear-gradient(90deg, #10b981, #34d399)' }} />
+                <div className="bar-track hp-track">
+                  <b>
+                    {formatNum(hud.heroHp)} / {formatNum(stats.maxHp)}
+                  </b>
+                  <div className="bar-fill" style={{ width: percent(hud.heroHp, stats.maxHp), background: 'linear-gradient(180deg, #6ff0a8, #12a35e 60%, #0c7f49)' }} />
                 </div>
                 <div className="bar-track xp-track" title="경험치">
                   <div className="bar-fill" style={{ width: percent(state.heroXp, xpNeeded(state.heroLevel)), background: '#818cf8' }} />
@@ -208,23 +192,23 @@ export function App() {
               <div className="bar-box">
                 <div className="bar-label">
                   <span style={{ color: hud.enemyIsBoss || hud.enemyIsElite ? '#fde047' : '#fda4af' }}>
-                    {hud.enemyIsBoss ? '👑 ' : hud.enemyIsElite ? '⭐ ' : ''}
+                    {hud.enemyIsBoss ? '보스 · ' : hud.enemyIsElite ? '정예 · ' : ''}
                     {hud.enemyName}
                   </span>
-                  <span>
-                    {formatNum(hud.enemyHp)} / {formatNum(hud.enemyMaxHp)}
-                  </span>
+                  <span className="weak-hint">약점 {weakKnown ? SKILLS.find((s) => s.id === hud.enemyWeak)?.name : '???'}</span>
                 </div>
-                <div className="bar-track">
+                <div className="bar-track hp-track">
+                  <b>
+                    {formatNum(hud.enemyHp)} / {formatNum(hud.enemyMaxHp)}
+                  </b>
                   <div
                     className="bar-fill"
                     style={{
                       width: percent(hud.enemyHp, hud.enemyMaxHp),
-                      background: hud.enemyIsBoss ? 'linear-gradient(90deg, #dc2626, #f59e0b)' : 'linear-gradient(90deg, #e11d48, #fb7185)',
+                      background: hud.enemyIsBoss ? 'linear-gradient(180deg, #ffc36b, #e2571c 60%, #a62a12)' : 'linear-gradient(180deg, #ff9a9a, #d92b45 60%, #a01630)',
                     }}
                   />
                 </div>
-                <div className="muted-sm">약점: {weakKnown ? SKILLS.find((s) => s.id === hud.enemyWeak)?.name : '???'}</div>
               </div>
             </div>
 
@@ -234,7 +218,6 @@ export function App() {
                   {SKILLS.map((s) => {
                     const cd = cooldowns[s.id];
                     const known = knownSkill(state, s.id);
-                    const Icon = known ? SKILL_ICONS[s.id] : Lock;
                     const isUlt = s.id === 'class_ultimate';
                     return (
                       <button
@@ -245,10 +228,16 @@ export function App() {
                         title={isUlt && heroClass ? heroClass.ultDesc : s.desc}
                       >
                         <span className="skill-hotkey">{s.hotkey}</span>
-                        <Icon size={18} color={isUlt && heroClass ? heroClass.color : s.color} />
+                        <span className="skill-art">
+                          <GameIcon name={skillIcon(s.id, state.heroClass)} size={52} />
+                          {cd > 0 && (
+                            <span className="skill-cd" style={{ '--left': cd / (s.cooldown * stats.cooldownMult) } as CSSProperties}>
+                              {cd < 1 ? cd.toFixed(1) : Math.ceil(cd)}
+                            </span>
+                          )}
+                        </span>
                         <span className="skill-name">{isUlt && heroClass ? heroClass.ultName : s.name}</span>
                         <span className="skill-sub">{known ? `Lv.${state.skillLevels[s.id]}` : `Lv.${CLASS_LEVELS[0]} 전직`}</span>
-                        {cd > 0 && <div className="skill-cd-overlay">{cd.toFixed(1)}</div>}
                       </button>
                     );
                   })}
@@ -311,9 +300,9 @@ export function App() {
 
         <section className={`panel side ${menuOpen ? 'open' : ''}`}>
           <nav className="tabs-bar">
-            {TABS.map(({ id, label, icon: Icon }) => (
+            {TABS.map(({ id, label }) => (
               <button key={id} className={`tab-btn ${activeTab === id ? 'active' : ''}`} aria-current={activeTab === id} onClick={() => openTab(id)}>
-                <Icon size={17} /> {label}
+                <GameIcon name={`ui-${id}`} size={30} /> {label}
                 {(badges[id] ?? 0) > 0 && <span className="tab-dot">{Math.min(99, badges[id]!)}</span>}
               </button>
             ))}
@@ -349,7 +338,7 @@ export function App() {
       <div className="toast-stack">
         {loot && (
           <div className="card loot-toast" role="status">
-            <ItemDetail item={loot} compare={state.equipped[loot.slot]} />
+            <ItemDetail item={loot} compare={state.equipped[loot.slot]} heroClass={state.heroClass} />
             <div className="btn-group">
               {state.inventory.some((i) => i.id === loot.id) && (
                 <button

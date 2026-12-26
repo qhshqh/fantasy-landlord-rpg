@@ -10,11 +10,13 @@ import {
   SKILL_DMG_PER_LEVEL,
   STAT_RESET_GEMS,
 } from '../data/rpgData';
-import { art } from '../data/townData';
+import { skillIcon } from '../data/townData';
 import type { ClassId, DerivedStats, HeroStat, SaveState } from '../types/game';
 import type { GameActions } from '../useGame';
 import { formatNum } from '../utils/format';
-import { classTier, knownSkill, xpNeeded } from '../utils/rpg';
+import { classTier, gearLook, knownSkill, xpNeeded } from '../utils/rpg';
+import { GameIcon } from './GameIcon';
+import { HeroFigure } from './HeroFigure';
 
 interface Props {
   state: SaveState;
@@ -45,7 +47,8 @@ export const HeroPanel: React.FC<Props> = ({ state, stats, actions }) => {
 
   return (
     <>
-      <div className="card">
+      <div className="card hero-card">
+        <HeroFigure className="hero-portrait" heroClass={state.heroClass} gear={gearLook(state.equipped)} />
         <div className="row-between">
           <b className="gold-text">
             Lv.{state.heroLevel} {heroClass ? heroClass.tierNames[classTier(state.heroLevel)] : '모험가'}
@@ -72,7 +75,7 @@ export const HeroPanel: React.FC<Props> = ({ state, stats, actions }) => {
           능력치 <span className="badge badge-gold">남은 점수 {state.statPoints}</span>
         </span>
         <button className="btn-outline" disabled={state.gems < STAT_RESET_GEMS} onClick={actions.resetStats}>
-          <RotateCcw size={12} /> 초기화 💎{STAT_RESET_GEMS}
+          <RotateCcw size={12} /> 초기화 <GameIcon name="ui-gem" size={15} /> {STAT_RESET_GEMS}
         </button>
       </div>
       <div className="card list-rows">
@@ -112,7 +115,7 @@ export const HeroPanel: React.FC<Props> = ({ state, stats, actions }) => {
           const price = state.heroClass ? CLASS_CHANGE_GEMS : 0;
           return (
             <div key={id} className={`card class-card ${canChoose ? '' : 'locked'}`} style={current ? { borderColor: c.color } : undefined}>
-              <img className="class-art" src={art.hero(id, 'attack')} alt="" loading="lazy" />
+              <HeroFigure className="class-art" heroClass={id} gear={gearLook(state.equipped)} />
               <b style={{ color: c.color }}>{c.tierNames.join(' → ')}</b>
               <div className="muted-sm">{c.desc}</div>
               <div className="ult-line">
@@ -129,7 +132,9 @@ export const HeroPanel: React.FC<Props> = ({ state, stats, actions }) => {
                       <Lock size={12} /> Lv.{CLASS_LEVELS[0]} 필요
                     </>
                   ) : price ? (
-                    `전직 변경 💎${price}`
+                    <>
+                      전직 변경 <GameIcon name="ui-gem" size={16} /> {price}
+                    </>
                   ) : (
                     '이 길을 걷는다'
                   )}
@@ -152,7 +157,8 @@ export const HeroPanel: React.FC<Props> = ({ state, stats, actions }) => {
           const isUlt = k.id === 'class_ultimate';
           return (
             <div key={k.id} className="row-between" style={{ opacity: known ? 1 : 0.5 }}>
-              <div>
+              <GameIcon name={skillIcon(k.id, state.heroClass)} size={46} />
+              <div className="grow">
                 <b style={{ color: k.color }}>{isUlt && heroClass ? heroClass.ultName : k.name}</b>{' '}
                 <span className="badge badge-gold">Lv.{lv}</span>
                 <div className="muted-sm">

@@ -1,3 +1,4 @@
+import type { Camera } from './camera';
 import { draw, glow, gold, label, oval, white, type Ctx, type Scene } from './art';
 
 function burst(c:Ctx,p:number,color:string,count:number) {
@@ -14,7 +15,7 @@ function burst(c:Ctx,p:number,color:string,count:number) {
   c.restore();
 }
 
-export function effects(c:Ctx,s:Scene,calm:boolean) {
+export function effects(c:Ctx,s:Scene,calm:boolean, cam: Camera) {
   for(const fx of s.vfx){
     const p=Math.min(1,Math.max(0,1-fx.life/fx.maxLife));
     const color=fx.color;
@@ -101,7 +102,9 @@ export function effects(c:Ctx,s:Scene,calm:boolean) {
   }
   for(const ft of s.floatingTexts){
     c.globalAlpha=Math.max(0,Math.min(1,ft.life/ft.maxLife*1.4));
-    label(c,ft.text,ft.x,ft.y,ft.color,ft.size);
+    // Half a line of text either side has to stay in view on narrow phones
+    const half=ft.text.length*ft.size*.36;
+    label(c,ft.text,Math.max(cam.x+half,Math.min(cam.x+cam.w-half,ft.x)),ft.y,ft.color,ft.size);
   }
   c.globalAlpha=1;
 }
