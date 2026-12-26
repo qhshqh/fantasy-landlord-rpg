@@ -1,0 +1,37 @@
+import type { BuildingId } from '../types/game';
+import { ZONES } from './gameData';
+
+/** The painted map is 1536x1024; every position below is measured on it. */
+export const MAP_W = 1536;
+export const MAP_H = 1024;
+/** Paved ring around the fountain. People keep to it so nobody wades through the water. */
+export const PLAZA = { x: 758, y: 503, rx: 212, ry: 120 };
+
+/** Front corner of each paved lot, and the lot's width. */
+export const BUILDING_SPOTS: Record<BuildingId, { x: number; y: number; size: number }> = {
+  shanty: { x: 319, y: 836, size: 345 },
+  tavern: { x: 765, y: 923, size: 360 },
+  forge: { x: 1210, y: 836, size: 345 },
+  alchemy: { x: 266, y: 460, size: 315 },
+  bank: { x: 1262, y: 462, size: 315 },
+  spire: { x: 587, y: 338, size: 280 },
+  citadel: { x: 938, y: 338, size: 295 },
+};
+
+const MONSTER_FILES = new Map(
+  ZONES.flatMap((z) => [[z.boss.name, `boss${z.id}`] as const, ...z.monsters.map((m, i) => [m.name, `mob${z.id}-${i}`] as const)])
+);
+
+const dir = `${import.meta.env.BASE_URL}art/`;
+export const art = {
+  map: `${dir}town/map.webp`,
+  building: (id: BuildingId) => `${dir}buildings/${id}.webp`,
+  npc: (id: string) => `${dir}npcs/${id}.webp`,
+  hero: (id: string | null, pose: 'idle' | 'attack' = 'idle') => `${dir}heroes/${id ?? 'novice'}-${pose}.webp`,
+  /** Elites carry a prefix ("거대한 들쥐"), so match on the end of the name. */
+  monster: (name: string) => {
+    const file = MONSTER_FILES.get(name) ?? [...MONSTER_FILES].find(([base]) => name.endsWith(base))?.[1];
+    return `${dir}monsters/${file}.webp`;
+  },
+  zone: (id: number) => `${dir}battle/zone${id}.webp`,
+};

@@ -1,14 +1,40 @@
 import { BUILDINGS, EQUIPMENT_META, NPCS, RANKS } from '../data/gameData';
-import type { BuildingId, DerivedStats, EquipSlot, SaveState } from '../types/game';
+import {
+  CLASS_TIER_MULT,
+  CLASSES,
+  CODEX_STEPS,
+  HERO_STATS,
+  LEGENDS,
+  RELICS,
+} from '../data/rpgData';
+import type {
+  BuildingId,
+  DerivedStats,
+  EquipSlot,
+  HeroStat,
+  NpcBonus,
+  RelicId,
+  SaveState,
+} from '../types/game';
+import { classTier } from './rpg';
+
+const FORGE_ITEM_BONUS = 0.04; // each forge level also strengthens the item worn in that slot
+
+const UNITS: [number, string][] = [
+  [1e20, '해'],
+  [1e16, '경'],
+  [1e12, '조'],
+  [1e8, '억'],
+  [1e4, '만'],
+];
 
 export function formatNum(n: number): string {
   if (!Number.isFinite(n)) return '0';
-  const abs = Math.abs(n);
-  if (abs < 1000) return Math.floor(n).toLocaleString('ko-KR');
-  if (abs < 1_000_000) return `${(n / 1000).toFixed(abs < 10000 ? 2 : 1)}K`;
-  if (abs < 1_000_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
-  if (abs < 1_000_000_000_000) return `${(n / 1_000_000_000).toFixed(2)}B`;
-  return `${(n / 1_000_000_000_000).toFixed(2)}T`;
+  if (n >= 1e24) return n.toExponential(2).replace('e+', 'e');
+  const unit = UNITS.find(([size]) => n >= size);
+  if (!unit) return Math.floor(n).toLocaleString('ko-KR');
+  const value = n / unit[0];
+  return `${value.toFixed(value < 10 ? 2 : value < 100 ? 1 : 0)}${unit[1]}`;
 }
 
 export function getBuildingCost(id: BuildingId, level: number): number {
@@ -43,35 +69,63 @@ export function computeDerivedStats(
   state: SaveState,
   buffs: { blessing: boolean; goldRush: boolean; frenzy: boolean }
 ): DerivedStats {
-  // Base stats
-  let flatAtk = 10 + state.equipment.weapon * 9 + Math.floor(Math.pow(state.equipment.weapon, 1.35) * 2.5);
-  let flatHp = 110 + state.equipment.armor * 42 + Math.floor(Math.pow(state.equipment.armor, 1.3) * 10);
-  let def = 2 + state.equipment.armor * 4;
-  let hpRegen = 2;
-  let critRate = 8 + state.equipment.ring * 1.6;
-  let critDmg = 160 + state.equipment.ring * 7;
-  let skillDmgPct = state.equipment.ring * 8;
-  let atkSpeedPct = 0;
-  let goldGainPct = state.equipment.cloak * 12;
-  let bossDmgPct = 0;
+  const forge = state.equipment;
+  const codexSteps = Object.values(state.codex).reduce(
+    (n, kills) => n + CODEX_STEPS.filter((step) => kills >= step).length,
+    0
+  );
+  const achievementTiers = Object.values(state.achievements).reduce((a, b) => a + b, 0);
 
-  let atkPct = 0;
-  let hpPct = 0;
-  let globalRentPct = 0;
+  // Every percentage-style bonus in the game lands in this one table.
+  const pct: Required<NpcBonus> = {
+    rentPct: 0,
+    globalRentPct: 0,
+    atkPct: codexSteps * 0.5 + achievementTiers,
+    hpPct: achievementTiers,
+    hpRegen: 2 + forge.helm * 2,
+    critRate: 8 + forge.ring * 1.6,
+    critDmg: 160 + forge.ring * 7 + forge.boots * 3,
+    skillDmgPct: forge.ring * 8,
+    atkSpeedPct: forge.boots * 1.2,
+    goldGainPct: forge.cloak * 12 + codexSteps,
+    bossDmgPct: 0,
+    xpPct: 0,
+    dropPct: 0,
+  };
+  const addBonus = (bonus: NpcBonus, mult = 1) => {
+    for (const key of Object.keys(bonus) as (keyof NpcBonus)[]) pct[key] += (bonus[key] ?? 0) * mult;
+  };
+
+  let flatAtk = 10 + (state.heroLevel - 1) * 2 + forge.weapon * 9 + Math.floor(Math.pow(forge.weapon, 1.35) * 2.5);
+  let flatHp = 110 + (state.heroLevel - 1) * 12 + forge.armor * 42 + Math.floor(Math.pow(forge.armor, 1.3) * 10);
+  let def = 2 + forge.armor * 4 + forge.helm * 3;
   let allStatPct = 0;
+
+  // Worn items
+  for (const [slot, item] of Object.entries(state.equipped) as [EquipSlot, SaveState['inventory'][number]][]) {
+    const mult = 1 + forge[slot] * FORGE_ITEM_BONUS;
+    flatAtk += item.atk * mult;
+    flatHp += item.hp * mult;
+    def += item.def * mult;
+    for (const a of item.affixes) addBonus({ [a.stat]: a.value });
+  }
+
+  // Hero stats, class, relics
+  for (const key of Object.keys(HERO_STATS) as HeroStat[]) addBonus(HERO_STATS[key].bonus, state.heroStats[key]);
+  for (const key of Object.keys(RELICS) as RelicId[]) addBonus(RELICS[key].bonus, state.relics[key]);
+  const heroClass = state.heroClass ? CLASSES[state.heroClass] : null;
+  const tierMult = CLASS_TIER_MULT[classTier(state.heroLevel)];
+  if (heroClass) addBonus(heroClass.bonus, tierMult);
 
   // Building passives
   for (const b of BUILDINGS) {
     const lv = state.buildings[b.id]?.level ?? 0;
     if (lv <= 0) continue;
-    const p = b.passivePerLevel;
-    if (p.atk) flatAtk += p.atk * lv;
-    if (p.hp) flatHp += p.hp * lv;
-    if (p.hpRegen) hpRegen += p.hpRegen * lv;
-    if (p.skillDmgPct) skillDmgPct += p.skillDmgPct * lv;
-    if (p.goldGainPct) goldGainPct += p.goldGainPct * lv;
-    if (p.critRate) critRate += p.critRate * lv;
-    if (p.allStatPct) allStatPct += p.allStatPct * lv;
+    const { atk = 0, hp = 0, allStatPct: all = 0, ...rest } = b.passivePerLevel;
+    flatAtk += atk * lv;
+    flatHp += hp * lv;
+    allStatPct += all * lv;
+    addBonus(rest, lv);
   }
 
   // NPC bonuses (active when recruited; 1.5x when assigned to preferred building; +25% per NPC level)
@@ -85,30 +139,15 @@ export function computeDerivedStats(
     citadel: 0,
   };
 
-  for (const def of NPCS) {
-    const st = state.npcs[def.id];
+  for (const npc of NPCS) {
+    const st = state.npcs[npc.id];
     if (!st || !st.recruited) continue;
-    const isAssigned = st.assignedBuilding !== null;
-    const isMatched = st.assignedBuilding === def.preferredBuilding;
     // Unassigned NPCs still give 50% passive, assigned give 100%, preferred building gives 150%!
-    const assignMult = isMatched ? 1.5 : isAssigned ? 1.0 : 0.5;
-    const levelMult = 1 + (st.level - 1) * 0.25;
-    const mult = assignMult * levelMult;
-
-    const bn = def.bonus;
-    if (bn.rentPct && st.assignedBuilding) {
-      buildingRentBonusPct[st.assignedBuilding] += bn.rentPct * mult;
-    }
-    if (bn.globalRentPct) globalRentPct += bn.globalRentPct * mult;
-    if (bn.atkPct) atkPct += bn.atkPct * mult;
-    if (bn.hpPct) hpPct += bn.hpPct * mult;
-    if (bn.hpRegen) hpRegen += bn.hpRegen * mult;
-    if (bn.critRate) critRate += bn.critRate * mult;
-    if (bn.critDmg) critDmg += bn.critDmg * mult;
-    if (bn.skillDmgPct) skillDmgPct += bn.skillDmgPct * mult;
-    if (bn.atkSpeedPct) atkSpeedPct += bn.atkSpeedPct * mult;
-    if (bn.goldGainPct) goldGainPct += bn.goldGainPct * mult;
-    if (bn.bossDmgPct) bossDmgPct += bn.bossDmgPct * mult;
+    const assignMult = st.assignedBuilding === npc.preferredBuilding ? 1.5 : st.assignedBuilding ? 1.0 : 0.5;
+    const mult = assignMult * (1 + (st.level - 1) * 0.25);
+    const { rentPct = 0, ...rest } = npc.bonus;
+    if (st.assignedBuilding) buildingRentBonusPct[st.assignedBuilding] += rentPct * mult;
+    addBonus(rest, mult);
   }
 
   // Calculate per-building rent & multi-race synergy
@@ -145,7 +184,7 @@ export function computeDerivedStats(
     } else {
       const base = b.baseRent * lv * (1 + Math.floor(lv / 5) * 0.25);
       const localMult = 1 + (buildingRentBonusPct[b.id] + raceBonusPct) / 100;
-      const globalMult = 1 + globalRentPct / 100;
+      const globalMult = 1 + pct.globalRentPct / 100;
       const rushMult = buffs.goldRush ? 2 : 1;
       const rent = base * localMult * globalMult * rushMult;
       buildingRents[b.id] = rent;
@@ -155,20 +194,20 @@ export function computeDerivedStats(
 
   // Apply temporary combat buffs
   if (buffs.blessing) {
-    atkSpeedPct += 50;
-    critRate += 25;
+    pct.atkSpeedPct += 50;
+    pct.critRate += 25;
   }
   if (buffs.frenzy) {
-    atkPct += 45;
-    atkSpeedPct += 35;
+    pct.atkPct += 45;
+    pct.atkSpeedPct += 35;
   }
 
   const totalStatMult = 1 + allStatPct / 100;
-  const atk = Math.floor(flatAtk * (1 + atkPct / 100) * totalStatMult);
-  const maxHp = Math.floor(flatHp * (1 + hpPct / 100) * totalStatMult);
-  const finalCritRate = Math.min(90, critRate);
-  const atkSpeed = Math.min(3.5, 1.05 * (1 + atkSpeedPct / 100));
-  const goldGainMult = (1 + goldGainPct / 100) * (buffs.goldRush ? 2 : 1);
+  const atk = Math.floor(flatAtk * (1 + pct.atkPct / 100) * totalStatMult);
+  const maxHp = Math.floor(flatHp * (1 + pct.hpPct / 100) * totalStatMult);
+  const finalCritRate = Math.min(90, pct.critRate);
+  const atkSpeed = Math.min(3.5, 1.05 * (1 + pct.atkSpeedPct / 100));
+  const goldGainMult = (1 + pct.goldGainPct / 100) * (buffs.goldRush ? 2 : 1);
   const clickGold = Math.max(
     4,
     Math.floor((4 + state.equipment.cloak * 7 + totalRentPerSec * 0.45) * goldGainMult)
@@ -186,18 +225,25 @@ export function computeDerivedStats(
   return {
     maxHp,
     atk,
-    def,
-    hpRegen,
+    def: Math.floor(def * totalStatMult),
+    hpRegen: pct.hpRegen,
     critRate: finalCritRate,
-    critDmg,
+    critDmg: pct.critDmg,
     atkSpeed,
-    skillDmgMult: 1 + skillDmgPct / 100,
+    skillDmgMult: 1 + pct.skillDmgPct / 100,
     goldGainMult,
-    bossDmgMult: 1 + bossDmgPct / 100,
+    bossDmgMult: 1 + pct.bossDmgPct / 100,
     clickGold,
     totalRentPerSec,
     buildingRents,
     buildingSynergies,
     rankIndex,
+    xpMult: 1 + pct.xpPct / 100,
+    dropMult: 1 + pct.dropPct / 100,
+    cooldownMult: (1 - state.relics.hourglass * 0.02) * (1 - (heroClass?.cooldownPct ?? 0) / 100),
+    damageTakenMult: 1 - (heroClass?.damageTakenPct ?? 0) / 100,
+    powers: (Object.keys(LEGENDS) as EquipSlot[])
+      .filter((slot) => state.equipped[slot]?.rarity === 'legendary')
+      .map((slot) => LEGENDS[slot].power),
   };
 }

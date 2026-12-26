@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
+    "test": "vite build --ssr tests/rpg.test.ts --outDir .test-build --logLevel warn && node --test .test-build/rpg.test.js",
     "preview": "vite preview"
   },
   "dependencies": {

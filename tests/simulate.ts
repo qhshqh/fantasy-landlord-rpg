@@ -1,0 +1,129 @@
+import { BUILDINGS, createInitialState, EQUIPMENT_META, NPCS, ZONES } from '../src/data/gameData';
+import { RELICS, relicCost } from '../src/data/rpgData';
+import type { EquipSlot, HeroStat, RelicId, SaveState } from '../src/types/game';
+import { computeDerivedStats, getBuildingCost, getBuildingUnlockedSlots, getEquipCost, getNpcUpgradeCost } from '../src/utils/format';
+import * as rpg from '../src/utils/rpg';
+
+const NO_BUFFS = { blessing: false, goldRush: false, frenzy: false };
+
+export function seededRng(seed: number) {
+  return () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+}
+
+/** Always buys the cheapest thing it can afford, like a casual idle player. */
+function spend(s: SaveState): SaveState {
+  for (let guard = 0; guard < 200; guard++) {
+    const options: { cost: number; apply: (x: SaveState) => SaveState }[] = [];
+    for (const slot of Object.keys(EQUIPMENT_META) as EquipSlot[]) {
+      options.push({
+        cost: getEquipCost(slot, s.equipment[slot]),
+        apply: (x) => ({ ...x, equipment: { ...x.equipment, [slot]: x.equipment[slot] + 1 } }),
+      });
+    }
+    for (const b of BUILDINGS.filter((d) => rpg.isContentUnlocked(s, d.unlockZone))) {
+      const cur = s.buildings[b.id];
+      options.push({
+        cost: getBuildingCost(b.id, cur.level),
+        apply: (x) => ({ ...x, buildings: { ...x.buildings, [b.id]: { ...cur, level: cur.level + 1 } } }),
+      });
+    }
+    for (const n of NPCS.filter((d) => rpg.isContentUnlocked(s, d.unlockZone))) {
+      const cur = s.npcs[n.id];
+      const home = s.buildings[n.preferredBuilding];
+      const canMove = !cur.assignedBuilding && home.assignedNpcIds.length < getBuildingUnlockedSlots(n.preferredBuilding, home.level);
+      if (cur.recruited && canMove) {
+        s = {
+          ...s,
+          npcs: { ...s.npcs, [n.id]: { ...cur, assignedBuilding: n.preferredBuilding } },
+          buildings: { ...s.buildings, [n.preferredBuilding]: { ...home, assignedNpcIds: [...home.assignedNpcIds, n.id] } },
+        };
+      }
+      options.push({
+        cost: cur.recruited ? getNpcUpgradeCost(n.recruitCost, cur.level) : n.recruitCost,
+        apply: (x) => ({ ...x, npcs: { ...x.npcs, [n.id]: { ...x.npcs[n.id], recruited: true, level: cur.recruited ? cur.level + 1 : 1 } } }),
+      });
+    }
+    const best = options.sort((a, b) => a.cost - b.cost)[0];
+    if (best.cost > s.gold) break;
+    s = best.apply({ ...s, gold: s.gold - best.cost });
+  }
+  const stats: HeroStat[] = ['str', 'vit', 'agi', 'int', 'luk'];
+  while (s.statPoints > 0) {
+    const key = stats[s.statPoints % 5];
+    s = { ...s, statPoints: s.statPoints - 1, heroStats: { ...s.heroStats, [key]: s.heroStats[key] + 1 } };
+  }
+  for (const id of Object.keys(RELICS) as RelicId[]) {
+    const cost = relicCost(s.relics[id]);
+    if (s.gems >= cost && s.relics[id] < RELICS[id].max) {
+      s = { ...s, gems: s.gems - cost, relics: { ...s.relics, [id]: s.relics[id] + 1 } };
+    }
+  }
+  if (s.heroLevel >= 10 && !s.heroClass) s = { ...s, heroClass: 'berserker' };
+  return rpg.equipBest(s);
+}
+
+export interface Milestone {
+  world: number;
+  minutes: number;
+  level: number;
+  fightSec: number;
+}
+
+/** Plays with averaged damage instead of the real-time loop. Returns when each zone boss first fell. */
+export function simulate(maxMinutes: number, targetWorld: number, seed = 7): { milestones: Milestone[]; state: SaveState } {
+  const rng = seededRng(seed);
+  let s = rpg.migrateSave(createInitialState());
+  let t = 0;
+  let stage = 1;
+  let kills = 0;
+  let farm = 0;
+  const milestones: Milestone[] = [];
+  while (t < maxMinutes * 60 && milestones.length < targetWorld) {
+    s = spend(s);
+    const stats = computeDerivedStats(s, NO_BUFFS);
+    const foe = rpg.createEnemy(s.currentZone, stage, s.difficulty, false, rng);
+    const crit = 1 + (stats.critRate / 100) * (stats.critDmg / 100 - 1);
+    const recruited = rpg.goalValue(s, 'recruited');
+    const skillRate = (2.8 / 5 + 5 / 9 + (2.2 + 0.95 * recruited) / 18 + (s.heroClass ? 10 / 30 : 0)) / stats.cooldownMult;
+    const partyRate = Math.min(3, recruited) * 0.19;
+    const skillLevel = 1 + Math.min(19, s.heroLevel / 5) * 0.12;
+    const dps =
+      stats.atk * crit * (stats.atkSpeed + partyRate + skillRate * stats.skillDmgMult * skillLevel) * (foe.isBoss ? stats.bossDmgMult : 1);
+    const fight = Math.max(0.5, foe.maxHp / dps);
+    const hit = Math.max(foe.atk * 0.1, foe.atk - stats.def * 0.45) * stats.damageTakenMult;
+    const taken = hit * foe.speed * (foe.isBoss ? 1.5 : 1) * fight;
+    const healed = (stats.hpRegen + (stats.maxHp * 0.45) / 14) * fight;
+    t += fight + 0.6;
+    s = rpg.addGold(s, stats.totalRentPerSec * (fight + 0.6));
+    if (taken > stats.maxHp + healed) {
+      stage = 1;
+      farm = 15;
+      t += 2;
+      continue;
+    }
+    s = rpg.gainXp(rpg.addGold(s, foe.gold * stats.goldGainMult), foe.xp * stats.xpMult);
+    s = { ...s, monstersKilled: s.monstersKilled + 1, elitesKilled: s.elitesKilled + (foe.elite ? 1 : 0), bossKills: s.bossKills + (foe.isBoss ? 1 : 0) };
+    if (rng() < rpg.dropChance(foe, stats.dropMult)) {
+      const source = foe.isBoss ? 'boss' : foe.elite ? 'elite' : 'normal';
+      s = rpg.addItem(s, rpg.rollItem(rpg.worldPower(s.difficulty, s.currentZone), source, rng)).state;
+      s = rpg.equipBest(s);
+      if (s.inventory.length > 30) s = rpg.sellItems(s, s.inventory.map((i) => i.id));
+    }
+    s = rpg.claimQuest(s, rng).state;
+    if (foe.isBoss) {
+      milestones.push({ world: rpg.worldPower(s.difficulty, s.currentZone) + 1, minutes: Math.round(t / 6) / 10, level: s.heroLevel, fightSec: Math.round(fight) });
+      s = { ...s, gems: s.gems + 10, bossesDefeated: [...s.bossesDefeated, s.currentZone] };
+      stage = 1;
+      if (s.currentZone + 1 < ZONES.length) s = { ...s, currentZone: s.currentZone + 1, maxUnlockedZone: s.currentZone + 1 };
+      else s = { ...s, difficulty: s.difficulty + 1, currentZone: 0, maxUnlockedZone: 0, bossesDefeated: [] };
+    } else {
+      farm--;
+      kills = (kills + 1) % rpg.KILLS_PER_STAGE;
+      if (kills === 0) stage = stage < 5 ? stage + 1 : farm <= 0 ? 6 : 5;
+    }
+  }
+  return { milestones, state: s };
+}

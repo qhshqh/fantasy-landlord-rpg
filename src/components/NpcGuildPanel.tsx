@@ -1,20 +1,30 @@
 import React, { useState } from 'react';
-import { ArrowUpCircle, Lock, MapPin, UserPlus } from 'lucide-react';
+import { ArrowUpCircle, Lock, MapPin, Swords, UserPlus } from 'lucide-react';
 import { BUILDINGS, NPCS, RACES, RARITY_META, ZONES } from '../data/gameData';
+import { PARTY_MAX } from '../data/rpgData';
 import type { RaceId, SaveState } from '../types/game';
 import { formatNum, getNpcUpgradeCost } from '../utils/format';
+import { isContentUnlocked } from '../utils/rpg';
 import { NpcPortrait } from './NpcPortrait';
 
 interface NpcGuildPanelProps {
   state: SaveState;
   onRecruitNpc: (npcId: string) => void;
   onUpgradeNpc: (npcId: string) => void;
+  onToggleParty: (npcId: string) => void;
 }
+
+const ROLE_DESC = {
+  melee: '근접 · 공격력 35% 피해',
+  ranged: '원거리 · 항상 치명타',
+  magic: '마법 · 공격하며 HP 3% 회복',
+};
 
 export const NpcGuildPanel: React.FC<NpcGuildPanelProps> = ({
   state,
   onRecruitNpc,
   onUpgradeNpc,
+  onToggleParty,
 }) => {
   const [raceFilter, setRaceFilter] = useState<RaceId | 'all'>('all');
 
@@ -26,7 +36,7 @@ export const NpcGuildPanel: React.FC<NpcGuildPanelProps> = ({
       {/* Summary & Race Filter */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
         <div style={{ fontSize: '0.8rem', color: '#fde68a', fontWeight: 700 }}>
-          영입한 종족 NPC: {recruitedCount} / {NPCS.length}명 (전투 시 최대 3명 자동 참전!)
+          영입한 동료 {recruitedCount} / {NPCS.length}명 · 전투 파티 {state.party.length} / {PARTY_MAX}명
         </div>
       </div>
 
@@ -60,7 +70,7 @@ export const NpcGuildPanel: React.FC<NpcGuildPanelProps> = ({
 
       {filtered.map((n) => {
         const nState = state.npcs[n.id];
-        const unlocked = state.maxUnlockedZone >= n.unlockZone;
+        const unlocked = isContentUnlocked(state, n.unlockZone);
         const race = RACES[n.race];
         const rarity = RARITY_META[n.rarity];
         const prefBuilding = BUILDINGS.find((b) => b.id === n.preferredBuilding)!;
@@ -72,7 +82,7 @@ export const NpcGuildPanel: React.FC<NpcGuildPanelProps> = ({
         return (
           <div key={n.id} className={`card ${!unlocked ? 'locked' : ''}`}>
             <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-              <NpcPortrait race={n.race} size={54} />
+              <NpcPortrait race={n.race} npcId={n.id} size={54} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                   <span style={{ fontWeight: 900, fontSize: '0.94rem' }}>{n.name}</span>
@@ -105,17 +115,19 @@ export const NpcGuildPanel: React.FC<NpcGuildPanelProps> = ({
                   "{n.quote}"
                 </div>
 
+                <div className="muted-sm" style={{ marginTop: 4 }}>전투: {ROLE_DESC[n.combatRole]}</div>
+
                 {nState.recruited && (
                   <div style={{ fontSize: '0.72rem', color: assignedBuilding ? '#6ee7b7' : '#fbbf24', marginTop: 5, display: 'flex', alignItems: 'center', gap: 4 }}>
                     <MapPin size={12} />
                     {assignedBuilding
                       ? `배치 중: ${assignedBuilding.name}${assignedBuilding.id === n.preferredBuilding ? ' (천직 1.5배 적용!)' : ''}`
-                      : '미배치 (효과 50% · [건물 경영] 탭에서 배치하세요)'}
+                      : '미배치 (효과 50% · [내 영지] 지도에서 배치하세요)'}
                   </div>
                 )}
               </div>
 
-              <div>
+              <div className="npc-actions">
                 {!unlocked ? (
                   <div
                     style={{
@@ -146,6 +158,16 @@ export const NpcGuildPanel: React.FC<NpcGuildPanelProps> = ({
                     onClick={() => onUpgradeNpc(n.id)}
                   >
                     <ArrowUpCircle size={14} /> 강화 · {formatNum(upgCost)}G
+                  </button>
+                )}
+                {nState.recruited && (
+                  <button
+                    className={`auto-toggle ${state.party.includes(n.id) ? 'active' : ''}`}
+                    aria-pressed={state.party.includes(n.id)}
+                    disabled={!state.party.includes(n.id) && state.party.length >= PARTY_MAX}
+                    onClick={() => onToggleParty(n.id)}
+                  >
+                    <Swords size={13} /> {state.party.includes(n.id) ? '참전 중' : '파티에 넣기'}
                   </button>
                 )}
               </div>

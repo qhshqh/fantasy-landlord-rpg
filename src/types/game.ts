@@ -20,9 +20,24 @@ export type BuildingId =
   | 'spire'
   | 'citadel';
 
-export type SkillId = 'golden_slash' | 'crimson_meteor' | 'lords_blessing' | 'allied_frenzy';
+export type SkillId =
+  | 'golden_slash'
+  | 'crimson_meteor'
+  | 'lords_blessing'
+  | 'allied_frenzy'
+  | 'class_ultimate';
 
-export type EquipSlot = 'weapon' | 'armor' | 'ring' | 'cloak';
+export type EquipSlot = 'weapon' | 'armor' | 'helm' | 'boots' | 'ring' | 'cloak';
+
+export type ClassId = 'knight' | 'berserker' | 'mage' | 'shadow';
+
+export type HeroStat = 'str' | 'vit' | 'agi' | 'int' | 'luk';
+
+export type RelicId = 'seal' | 'grail' | 'apple' | 'hourglass' | 'tome' | 'rabbit' | 'fang' | 'ledger';
+
+export type ElitePrefix = 'frenzied' | 'giant' | 'golden' | 'swift';
+
+export type LegendPower = 'thunder' | 'thorns' | 'phoenix' | 'vampire' | 'execute' | 'midas';
 
 export interface RaceInfo {
   id: RaceId;
@@ -43,6 +58,69 @@ export interface NpcBonus {
   atkSpeedPct?: number;   // +X% attack speed
   goldGainPct?: number;   // +X% monster & click gold
   bossDmgPct?: number;    // +X% boss damage
+  xpPct?: number;         // +X% experience
+  dropPct?: number;       // +X% item drop chance
+}
+
+export interface Item {
+  id: string;
+  slot: EquipSlot;
+  name: string;
+  rarity: Rarity;
+  power: number; // 0-based world index (difficulty * 6 + zone) it dropped from
+  atk: number;
+  hp: number;
+  def: number;
+  affixes: { stat: keyof NpcBonus; value: number }[];
+}
+
+export interface ClassDef {
+  id: ClassId;
+  tierNames: [string, string, string];
+  desc: string;
+  bonus: NpcBonus;
+  cooldownPct: number;
+  damageTakenPct: number;
+  ultName: string;
+  ultDesc: string;
+  color: string;
+}
+
+export type Goal =
+  | 'kills'
+  | 'elites'
+  | 'bosses'
+  | 'skills'
+  | 'clicks'
+  | 'items'
+  | 'goldEarned'
+  | 'heroLevel'
+  | 'buildingLevels'
+  | 'ownedBuildings'
+  | 'assigned'
+  | 'recruited'
+  | 'forgeLevels'
+  | 'equipped'
+  | 'class'
+  | 'relicLevels'
+  | 'worldIndex';
+
+export interface QuestDef {
+  title: string;
+  speaker: string;
+  race: RaceId;
+  story: string;
+  goal: Goal;
+  target: number;
+  goalText: string;
+  gems: number;
+  item?: Rarity;
+}
+
+export interface Bounty {
+  goal: Goal;
+  target: number;
+  start: number; // counter value when the bounty was posted
 }
 
 export interface NpcDef {
@@ -95,9 +173,25 @@ export interface SkillDef {
 
 export interface MonsterDef {
   name: string;
-  type: 'slime' | 'rat' | 'goblin' | 'wolf' | 'ent' | 'golem' | 'knight' | 'dragon';
+  type:
+    | 'slime'
+    | 'rat'
+    | 'goblin'
+    | 'wolf'
+    | 'ent'
+    | 'golem'
+    | 'knight'
+    | 'dragon'
+    | 'bat'
+    | 'skeleton'
+    | 'mushroom'
+    | 'spider'
+    | 'wraith'
+    | 'imp'
+    | 'mimic';
   color: string;
   accent: string;
+  weak: SkillId; // this skill deals 1.5x
   isBoss?: boolean;
 }
 
@@ -129,6 +223,10 @@ export interface FantasyEventChoice {
   healPct?: number;
   buffSeconds?: number;
   buffType?: 'frenzy' | 'goldRush';
+  gems?: number;
+  item?: boolean;
+  elite?: boolean;
+  xpPct?: number;
 }
 
 export interface FantasyEventDef {
@@ -166,6 +264,33 @@ export interface SaveState {
   muted: boolean;
   clicks: number;
   monstersKilled: number;
+  // Hero growth
+  heroLevel: number;
+  heroXp: number;
+  statPoints: number;
+  heroStats: Record<HeroStat, number>;
+  heroClass: ClassId | null;
+  skillPoints: number;
+  skillLevels: Record<SkillId, number>;
+  // Loot
+  inventory: Item[];
+  equipped: Partial<Record<EquipSlot, Item>>;
+  autoSell: 'off' | 'common' | 'rare';
+  // Party, relics, progress
+  party: string[];
+  relics: Record<RelicId, number>;
+  codex: Record<string, number>; // monster name -> kills
+  questIndex: number;
+  bounties: Bounty[];
+  achievements: Record<string, number>; // id -> claimed tiers
+  autoAdvance: boolean;
+  difficulty: number;
+  // Counters
+  elitesKilled: number;
+  bossKills: number;
+  skillsCast: number;
+  itemsFound: number;
+  lastSeen: number; // epoch ms, for offline rewards
 }
 
 export interface DerivedStats {
@@ -184,6 +309,11 @@ export interface DerivedStats {
   buildingRents: Record<BuildingId, number>;
   buildingSynergies: Record<BuildingId, { uniqueRaces: number; raceBonusPct: number; matchCount: number }>;
   rankIndex: number;
+  xpMult: number;
+  dropMult: number;
+  cooldownMult: number;
+  damageTakenMult: number;
+  powers: LegendPower[];
 }
 
 export interface FloatingText {
@@ -200,7 +330,22 @@ export interface FloatingText {
 
 export interface VfxEffect {
   id: number;
-  kind: 'slash' | 'meteor' | 'blessing' | 'frenzy' | 'hit' | 'coin';
+  kind:
+    | 'slash'
+    | 'meteor'
+    | 'blessing'
+    | 'frenzy'
+    | 'hit'
+    | 'coin'
+    | 'death' // enemy bursts apart (x,y = enemy center)
+    | 'loot' // item drops; color = rarity color
+    | 'levelup' // pillar of light on the hero
+    | 'thunder' // lightning bolt on the enemy
+    | 'guard' // hero blocks a hit
+    | 'ult_knight'
+    | 'ult_berserker'
+    | 'ult_mage'
+    | 'ult_shadow';
   x: number;
   y: number;
   life: number;
@@ -225,7 +370,27 @@ export interface BattleSnapshot {
   zoneId: number;
   stageInZone: number;
   rankIndex: number;
-  allyNpcs: { id: string; race: RaceId; color: string; name: string; attackAnim: number }[];
+  enemyElite: ElitePrefix | null;
+  enemyCharge: number; // 0 = idle, rises to 1 while a heavy attack is being wound up
+  enemyEnraged: boolean; // boss below 50% HP
+  enemyBurning: boolean;
+  enemySpawnAnim: number; // 1 right after spawn -> 0
+  guardActive: boolean;
+  shieldActive: boolean; // knight ultimate
+  frenzyActive: boolean;
+  heroClass: ClassId | null;
+  heroTier: number; // class tier 0..2
+  gear: Partial<Record<EquipSlot, Rarity>>;
+  shake: number; // 0..1 screen shake strength
+  difficulty: number;
+  allyNpcs: {
+    id: string;
+    race: RaceId;
+    color: string;
+    name: string;
+    role: NpcDef['combatRole'];
+    attackAnim: number;
+  }[];
   blessingActive: boolean;
   goldRushActive: boolean;
   floatingTexts: FloatingText[];
