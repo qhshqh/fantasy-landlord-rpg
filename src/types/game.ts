@@ -36,7 +36,30 @@ export type ClassId = 'knight' | 'berserker' | 'mage' | 'shadow';
 
 export type HeroStat = 'str' | 'vit' | 'agi' | 'int' | 'luk';
 
-export type RelicId = 'seal' | 'grail' | 'apple' | 'hourglass' | 'tome' | 'rabbit' | 'fang' | 'ledger';
+export type RelicId =
+  | 'seal'
+  | 'grail'
+  | 'apple'
+  | 'ledger'
+  | 'fang'
+  | 'tome'
+  | 'rabbit'
+  | 'whetstone'
+  | 'hourglass'
+  | 'feather'
+  | 'chalice'
+  | 'prism'
+  | 'crown'
+  | 'eye'
+  | 'heart'
+  | 'orb';
+
+export interface RelicPullResult {
+  id: RelicId;
+  prevLevel: number;
+  newLevel: number;
+  refunded?: boolean;
+}
 
 export type ElitePrefix = 'frenzied' | 'giant' | 'golden' | 'swift';
 

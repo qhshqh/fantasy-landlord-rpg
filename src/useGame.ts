@@ -19,8 +19,10 @@ import {
   OFFLINE_MAX_SEC,
   PARTY_MAX,
   QUESTS,
+  RELIC_DRAW10_GEMS,
+  RELIC_DRAW_GEMS,
   RELICS,
-  relicCost,
+  rollRelic,
   SKILL_DMG_PER_LEVEL,
   STAT_POINTS_PER_LEVEL,
   STAT_RESET_GEMS,
@@ -36,7 +38,7 @@ import type {
   Goal,
   HeroStat,
   Item,
-  RelicId,
+  RelicPullResult,
   SaveState,
   SkillId,
 } from './types/game';
@@ -1171,10 +1173,44 @@ export function useGame() {
       pushLog(`⚜️ [${CLASSES[id].tierNames[classTier(s.heroLevel)]}]의 길을 걷기 시작했습니다! 궁극기 [${CLASSES[id].ultName}] 습득!`);
     },
 
-    upgradeRelic(id: RelicId) {
-      const lv = stateRef.current.relics[id];
-      if (lv >= RELICS[id].max) return;
-      buy('gems', relicCost(lv), (s) => ({ ...s, relics: { ...s.relics, [id]: lv + 1 } }));
+    drawRelics(count: 1 | 10): RelicPullResult[] {
+      const cost = count === 10 ? RELIC_DRAW10_GEMS : RELIC_DRAW_GEMS;
+      const s = stateRef.current;
+      if (s.gems < cost) return [];
+      const nextRelics = { ...s.relics };
+      const results: RelicPullResult[] = [];
+      let refundGems = 0;
+
+      for (let i = 0; i < count; i++) {
+        // 10-pull guarantees at least 1 Rare+ on the last pull
+        const minRarity = count === 10 && i === count - 1 ? 'rare' : 'common';
+        const id = rollRelic(nextRelics, minRarity);
+        if (!id) {
+          refundGems += 5;
+          results.push({ id: 'seal', prevLevel: RELICS.seal.max, newLevel: RELICS.seal.max, refunded: true });
+          continue;
+        }
+        const prevLevel = nextRelics[id] ?? 0;
+        const newLevel = prevLevel + 1;
+        nextRelics[id] = newLevel;
+        results.push({ id, prevLevel, newLevel });
+      }
+
+      update((cur) => ({
+        ...cur,
+        gems: cur.gems - cost + refundGems,
+        relics: nextRelics,
+      }));
+      const hasHigh = results.some((r) => !r.refunded && (RELICS[r.id].rarity === 'epic' || RELICS[r.id].rarity === 'legendary'));
+      if (hasHigh) sfx.bossVictory();
+      else sfx.upgrade();
+
+      const newCount = results.filter((r) => !r.refunded && r.prevLevel === 0).length;
+      const upCount = results.filter((r) => !r.refunded && r.prevLevel > 0).length;
+      pushLog(
+        `🔮 유물 ${count}회 소환! 신규 ${newCount}종 · 중복 강화 ${upCount}회${refundGems > 0 ? ` (만렙 환급 +${refundGems}보석)` : ''}`
+      );
+      return results;
     },
 
     openChest() {

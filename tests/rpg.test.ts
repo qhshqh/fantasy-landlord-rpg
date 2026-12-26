@@ -181,7 +181,7 @@ test('every building, person, monster, zone, piece of gear and icon has its pict
       ...[...Object.values(WEAPON_KIND), 'armor', 'helm', 'boots', 'ring', 'cloak'].map((kind) => art.gear(kind, r)),
     ]),
     ...classes.flatMap((c) => SKILLS.map((k) => art.icon(skillIcon(k.id, c)))),
-    ...Object.keys(RELICS).map((id) => art.icon(`relic-${id}`)),
+    ...Object.values(RELICS).map((r) => art.icon(r.icon)),
     ...['gold', 'gem', 'chest', 'quests', 'hero', 'gear', 'npcs', 'adventure', 'relics'].map((name) => art.icon(`ui-${name}`)),
     ...ZONES.flatMap((z) => [art.zone(z.id), ...[...z.monsters, z.boss].map((m) => art.monster(m.name))]),
   ];

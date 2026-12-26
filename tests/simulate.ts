@@ -1,5 +1,5 @@
 import { BUILDINGS, createInitialState, EQUIPMENT_META, NPCS, ZONES } from '../src/data/gameData';
-import { RELICS, relicCost } from '../src/data/rpgData';
+import { RELIC_DRAW_GEMS, RELICS, rollRelic } from '../src/data/rpgData';
 import type { EquipSlot, HeroStat, RelicId, SaveState } from '../src/types/game';
 import { computeDerivedStats, getBuildingCost, getBuildingUnlockedSlots, getEquipCost, getNpcUpgradeCost } from '../src/utils/format';
 import * as rpg from '../src/utils/rpg';
@@ -55,11 +55,10 @@ function spend(s: SaveState): SaveState {
     const key = stats[s.statPoints % 5];
     s = { ...s, statPoints: s.statPoints - 1, heroStats: { ...s.heroStats, [key]: s.heroStats[key] + 1 } };
   }
-  for (const id of Object.keys(RELICS) as RelicId[]) {
-    const cost = relicCost(s.relics[id]);
-    if (s.gems >= cost && s.relics[id] < RELICS[id].max) {
-      s = { ...s, gems: s.gems - cost, relics: { ...s.relics, [id]: s.relics[id] + 1 } };
-    }
+  while (s.gems >= RELIC_DRAW_GEMS) {
+    const id = rollRelic(s.relics, 'common', () => 0.3);
+    if (!id) break;
+    s = { ...s, gems: s.gems - RELIC_DRAW_GEMS, relics: { ...s.relics, [id]: (s.relics[id] ?? 0) + 1 } };
   }
   if (s.heroLevel >= 10 && !s.heroClass) s = { ...s, heroClass: 'berserker' };
   return rpg.equipBest(s);

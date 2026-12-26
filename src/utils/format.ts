@@ -246,7 +246,7 @@ export function computeDerivedStats(
     rankIndex,
     xpMult: 1 + pct.xpPct / 100,
     dropMult: 1 + pct.dropPct / 100,
-    cooldownMult: (1 - state.relics.hourglass * 0.02) * (1 - (heroClass?.cooldownPct ?? 0) / 100),
+    cooldownMult: (1 - (state.relics.hourglass ?? 0) * 0.01) * (1 - (heroClass?.cooldownPct ?? 0) / 100),
     damageTakenMult: 1 - (heroClass?.damageTakenPct ?? 0) / 100,
     powers: (Object.keys(LEGENDS) as EquipSlot[])
       .filter((slot) => state.equipped[slot]?.rarity === 'legendary')

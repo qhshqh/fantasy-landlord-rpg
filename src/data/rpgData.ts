@@ -86,17 +86,70 @@ export const CLASSES: Record<ClassId, ClassDef> = {
   },
 };
 
-export const RELICS: Record<RelicId, { name: string; desc: string; bonus: NpcBonus; max: number }> = {
-  seal: { name: '왕의 인장', desc: '공격력 +8%', bonus: { atkPct: 8 }, max: 50 },
-  grail: { name: '생명의 성배', desc: '최대 HP +8%', bonus: { hpPct: 8 }, max: 50 },
-  apple: { name: '황금 사과', desc: '골드 획득 +10%', bonus: { goldGainPct: 10 }, max: 50 },
-  ledger: { name: '황제의 장부', desc: '전체 월세 +10%', bonus: { globalRentPct: 10 }, max: 50 },
-  fang: { name: '용사냥꾼의 송곳니', desc: '보스 피해 +10%', bonus: { bossDmgPct: 10 }, max: 50 },
-  tome: { name: '지혜의 서', desc: '경험치 +10%', bonus: { xpPct: 10 }, max: 30 },
-  rabbit: { name: '행운의 토끼발', desc: '장비 드롭 +6%', bonus: { dropPct: 6 }, max: 20 },
-  hourglass: { name: '시간의 모래시계', desc: '재사용 대기시간 -2%', bonus: {}, max: 15 },
+export const RELIC_DRAW_GEMS = 10;
+export const RELIC_DRAW10_GEMS = 90;
+export const RELIC_RARITY_WEIGHTS: Record<Rarity, number> = {
+  common: 52,
+  rare: 30,
+  epic: 14,
+  legendary: 4,
 };
-export const relicCost = (level: number) => 5 + level * 3;
+
+export interface RelicDef {
+  name: string;
+  rarity: Rarity;
+  icon: string;
+  desc: string;
+  bonus: NpcBonus;
+  max: number;
+}
+
+export const RELICS: Record<RelicId, RelicDef> = {
+  // Common (4)
+  seal: { name: '왕의 인장', rarity: 'common', icon: 'relic-seal', desc: '공격력 +3%', bonus: { atkPct: 3 }, max: 50 },
+  grail: { name: '생명의 성배', rarity: 'common', icon: 'relic-grail', desc: '최대 HP +3%', bonus: { hpPct: 3 }, max: 50 },
+  apple: { name: '황금 사과', rarity: 'common', icon: 'relic-apple', desc: '골드 획득 +4%', bonus: { goldGainPct: 4 }, max: 50 },
+  ledger: { name: '황제의 장부', rarity: 'common', icon: 'relic-ledger', desc: '전체 월세 +4%', bonus: { globalRentPct: 4 }, max: 50 },
+  // Rare (4)
+  fang: { name: '용사냥꾼의 송곳니', rarity: 'rare', icon: 'relic-fang', desc: '보스 피해 +4%', bonus: { bossDmgPct: 4 }, max: 50 },
+  tome: { name: '지혜의 서', rarity: 'rare', icon: 'relic-tome', desc: '경험치 +4%', bonus: { xpPct: 4 }, max: 50 },
+  rabbit: { name: '행운의 토끼발', rarity: 'rare', icon: 'relic-rabbit', desc: '장비 드롭 +2.5%', bonus: { dropPct: 2.5 }, max: 30 },
+  whetstone: { name: '룬 숫돌', rarity: 'rare', icon: 'skill-golden_slash', desc: '치명타 피해 +5%', bonus: { critDmg: 5 }, max: 50 },
+  // Epic (4)
+  hourglass: { name: '시간의 모래시계', rarity: 'epic', icon: 'relic-hourglass', desc: '재사용 대기시간 -1%', bonus: {}, max: 25 },
+  feather: { name: '질풍의 깃털', rarity: 'epic', icon: 'skill-allied_frenzy', desc: '공격속도 +2%', bonus: { atkSpeedPct: 2 }, max: 30 },
+  chalice: { name: '치유의 성수', rarity: 'epic', icon: 'skill-lords_blessing', desc: '초당 HP 회복 +6', bonus: { hpRegen: 6 }, max: 50 },
+  prism: { name: '비전 프리즘', rarity: 'epic', icon: 'skill-crimson_meteor', desc: '스킬 피해 +5%', bonus: { skillDmgPct: 5 }, max: 50 },
+  // Legendary (4)
+  crown: { name: '황금 제국의 왕관', rarity: 'legendary', icon: 'ui-gold', desc: '전체 월세 +6%, 골드 +6%', bonus: { globalRentPct: 6, goldGainPct: 6 }, max: 30 },
+  eye: { name: '심연의 눈동자', rarity: 'legendary', icon: 'skill-shadow', desc: '치명타율 +1.2%, 치명 피해 +6%', bonus: { critRate: 1.2, critDmg: 6 }, max: 30 },
+  heart: { name: '고룡의 심장', rarity: 'legendary', icon: 'skill-berserker', desc: '공격력 +5%, 최대 HP +5%', bonus: { atkPct: 5, hpPct: 5 }, max: 30 },
+  orb: { name: '대현자의 별빛 보주', rarity: 'legendary', icon: 'skill-mage', desc: '스킬 피해 +6%, 보스 피해 +5%', bonus: { skillDmgPct: 6, bossDmgPct: 5 }, max: 30 },
+};
+
+/** Weighted relic gacha roll; avoids already-maxed relics when possible. */
+export function rollRelic(
+  current: Record<RelicId, number>,
+  minRarity: Rarity = 'common',
+  rng: () => number = Math.random
+): RelicId | null {
+  const minIdx = RARITY_ORDER.indexOf(minRarity);
+  const allIds = Object.keys(RELICS) as RelicId[];
+  const available = allIds.filter((id) => (current[id] ?? 0) < RELICS[id].max);
+  if (available.length === 0) return null;
+
+  const eligible = available.filter((id) => RARITY_ORDER.indexOf(RELICS[id].rarity) >= minIdx);
+  const pool = eligible.length > 0 ? eligible : available;
+
+  const weights = pool.map((id) => RELIC_RARITY_WEIGHTS[RELICS[id].rarity]);
+  const total = weights.reduce((a, b) => a + b, 0);
+  let roll = rng() * total;
+  for (let i = 0; i < pool.length; i++) {
+    roll -= weights[i];
+    if (roll <= 0) return pool[i];
+  }
+  return pool[pool.length - 1];
+}
 
 export const ELITES: Record<ElitePrefix, { name: string; color: string; hp: number; atk: number; gold: number; speed: number }> = {
   frenzied: { name: '광폭한', color: '#ef4444', hp: 1.8, atk: 1.6, gold: 2, speed: 1 },
