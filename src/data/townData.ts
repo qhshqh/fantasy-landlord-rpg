@@ -1,9 +1,11 @@
-import type { BuildingId, ClassId, Rarity, SkillId } from '../types/game';
+import type { BuildingId, ClassId, RaceId, Rarity, SkillId } from '../types/game';
 import { ZONES } from './gameData';
 
-/** The painted map is 1536x1024; every position below is measured on it. */
+/** The town itself is 1536x1024; every position below is measured on it. */
 export const MAP_W = 1536;
 export const MAP_H = 1024;
+/** The picture carries on this far above and below the town, so tall phones see no cut edge. */
+export const MAP_PAD = 640;
 /** Paved ring around the fountain. People keep to it so nobody wades through the water. */
 export const PLAZA = { x: 758, y: 503, rx: 212, ry: 120 };
 
@@ -15,20 +17,23 @@ export const BUILDING_SPOTS: Record<BuildingId, { x: number; y: number; size: nu
   alchemy: { x: 266, y: 460, size: 315 },
   bank: { x: 1262, y: 462, size: 315 },
   spire: { x: 587, y: 338, size: 280 },
-  citadel: { x: 938, y: 338, size: 295 },
+  citadel: { x: 938, y: 338, size: 310 },
 };
 
 const MONSTER_FILES = new Map(
   ZONES.flatMap((z) => [[z.boss.name, `boss${z.id}`] as const, ...z.monsters.map((m, i) => [m.name, `mob${z.id}-${i}`] as const)])
 );
 
-const SVG_NPCS = new Set(['bryn', 'korg', 'lyra', 'vex', 'nyx', 'drake']);
+/** Everyone's picture is the same height, so their race decides how tall they stand. */
+export const RACE_HEIGHT: Record<RaceId, number> = {
+  human: 1, elf: 1.02, beastkin: 0.97, demon: 1.02, undead: 1.02, orc: 1.12, dragonkin: 1.1, dwarf: 0.82, goblin: 0.84,
+};
 
 const dir = `${import.meta.env.BASE_URL}art/`;
 export const art = {
   map: `${dir}town/map.webp`,
   building: (id: BuildingId) => `${dir}buildings/${id}.webp`,
-  npc: (id: string) => `${dir}npcs/${id}.${SVG_NPCS.has(id) ? 'svg' : 'webp'}`,
+  npc: (id: string) => `${dir}npcs/${id}.webp`,
   /** The bare hero in this class's armour of that rarity: no weapon, helm or cloak. */
   body: (id: string | null, armor: Rarity, pose: 'idle' | 'attack') => `${dir}heroes/${id ?? 'novice'}-${armor}-${pose}.webp`,
   /** Used both as an inventory icon and as a layer on the hero. */

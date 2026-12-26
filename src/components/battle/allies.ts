@@ -1,4 +1,4 @@
-import { art } from '../../data/townData';
+import { art, RACE_HEIGHT } from '../../data/townData';
 import { draw, glow, oval, white, type Ctx, type Scene } from './art';
 import { shadow, stand } from './sprites';
 
@@ -9,11 +9,11 @@ const WIDE_SLOTS: [number, number][] = [
   [154, 326],
 ];
 const TALL_SLOTS: [number, number][] = [
-  [148, 268],
-  [136, 318],
-  [184, 338],
+  [146, 262],
+  [122, 318],
+  [166, 348],
 ];
-const ALLY_HEIGHT = 108;
+const ALLY_HEIGHT = 122;
 
 export function allies(c: Ctx, s: Scene, t: number, tall: boolean): void {
   const slots = tall ? TALL_SLOTS : WIDE_SLOTS;
@@ -24,10 +24,10 @@ export function allies(c: Ctx, s: Scene, t: number, tall: boolean): void {
     const y = by;
     c.save();
     c.translate(x + (ally.role === 'melee' ? p * 84 : p * 10), y - (ally.role === 'melee' ? 8 * Math.sin(Math.PI * p) : 0));
-    shadow(c, 42);
+    shadow(c, 34);
     c.rotate(p * 0.1);
     c.scale(1, 1 + 0.018 * Math.sin(t * 3.4 + i * 1.7));
-    stand(c, art.npc(ally.id), ALLY_HEIGHT);
+    stand(c, art.npc(ally.id), ALLY_HEIGHT * RACE_HEIGHT[ally.race]);
     c.restore();
     if (p <= 0.02 || ally.role === 'melee') return;
     c.save();

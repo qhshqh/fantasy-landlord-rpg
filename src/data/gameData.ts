@@ -123,7 +123,7 @@ export const BUILDINGS: BuildingDef[] = [
   {
     id: 'citadel',
     name: '드래곤 캐슬',
-    subtitle: '도시을 호령하는 황금 건물주의 최종 랜드마크',
+    subtitle: '도시를 호령하는 황금 건물주의 최종 랜드마크',
     unlockZone: 4,
     baseCost: 360000,
     costScale: 1.35,

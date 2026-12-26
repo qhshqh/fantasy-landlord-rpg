@@ -1005,13 +1005,8 @@ select:focus-visible {
   box-shadow: inset 0 0 90px rgba(20, 10, 0, 0.55);
   z-index: 5;
 }
-.town-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; isolation: isolate; background: #263923; }
-.town-map-core { position: absolute; left: 0; background-size: 100% 100%; z-index: 1; }
-.town-ext { position: absolute; left: 0; right: 0; pointer-events: none; transform: scaleY(-1); }
-.town-ext-top { top: 0; background-position: 0 0; }
-.town-ext-bottom { background-position: 0 100%; }
-.town-ext::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent, rgba(22, 36, 44, 0.86) 28%, #14202b 62%); }
-.town-ext-bottom::after { transform: scaleY(-1); }
+.town-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; isolation: isolate; background: #14202b 0 0 / 100% 100%; }
+.town-map-core { position: absolute; left: 0; }
 .town-building, .town-person { position: absolute; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .town-building { transform: translate(-50%, -100%); }
 .town-building img { display: block; width: 100%; height: auto; transition: filter 0.2s ease, transform 0.2s ease; transform-origin: 50% 100%; }
@@ -1073,6 +1068,7 @@ select:focus-visible {
 }
 .town-person.lord::before { background: rgba(255, 214, 90, 0.55); box-shadow: 0 0 14px #ffd65a; }
 .town-person img, .town-person canvas { position: relative; display: block; width: 100%; height: auto; transform-origin: 50% 100%; }
+.town-person img { width: auto; max-width: none; margin-left: 50%; translate: -50%; }
 .town-person.flip :is(img, canvas) { scale: -1 1; }
 .town-person.walking :is(img, canvas) { animation: townWalk 0.46s ease-in-out infinite alternate; }
 @keyframes townWalk { from { transform: rotate(-3deg); } to { transform: rotate(3deg) translateY(-5px); } }
@@ -1244,7 +1240,7 @@ select:focus-visible {
 }
 .portrait { display: inline-block; flex-shrink: 0; overflow: hidden; border: 2px solid; border-radius: 12px; }
 /* Full-body art: zoom in on the face */
-.portrait img { display: block; width: 150%; margin-left: -25%; margin-top: 4%; }
+.portrait img { display: block; height: 330%; max-width: none; margin: 5% 0 0 50%; translate: -50%; }
 .view-switch .tab-dot { position: static; }
 
 /* Painted icons and the hero figure */
@@ -1312,7 +1308,7 @@ select:focus-visible {
   background: radial-gradient(ellipse, rgba(255, 224, 140, 0.55), rgba(255, 190, 70, 0.12) 62%, transparent 72%);
   transform: translateX(-50%);
 }
-.doll-stage .hero-figure { position: absolute; bottom: 36px; left: 50%; height: 300px; transform: translateX(-50%); }
+.doll-stage .hero-figure { position: absolute; bottom: 30px; left: 50%; height: 272px; transform: translateX(-50%); }
 .doll-note { z-index: 1; padding: 2px 12px; font-family: var(--font-title); font-size: 0.95rem; color: #ffe6a3; background: rgba(10, 13, 28, 0.75); border-radius: 999px; }
 .doll-slot { display: flex; z-index: 1; flex-direction: column; align-items: center; gap: 2px; padding: 4px; color: var(--text-main); background: none; border: 0; border-radius: 13px; cursor: pointer; }
 .doll-slot.active { background: rgba(255, 207, 94, 0.3); box-shadow: inset 0 0 0 1.5px var(--gold); }
@@ -1332,5 +1328,5 @@ select:focus-visible {
 }
 
 /* The hero canvas is wide enough for a spear-length weapon, so size it by height to match NPCs */
-.town-person.lord canvas { width: auto; height: 128px; margin-left: 50%; translate: -50%; }
+.town-person.lord canvas { width: auto; height: 205px; margin: -28px 0 0 50%; translate: -50%; pointer-events: none; }
 .hero-figure.sheet-art.person { height: 170px; margin: -34px 0 0; object-fit: cover; }

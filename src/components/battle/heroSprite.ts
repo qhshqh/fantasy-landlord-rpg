@@ -8,7 +8,6 @@ export type Pose = 'idle' | 'attack';
 /** The finished sprite has the feet at its bottom centre and room for a raised greatsword. */
 const WIDTH = 1500;
 const HEADROOM = 170;
-export const BODY_HEIGHT = HERO_RIG.feet - HERO_RIG.top;
 const cache = new Map<string, HTMLCanvasElement>();
 const CACHE_MAX = 12;
 
@@ -49,8 +48,8 @@ export function heroSprite(heroClass: ClassId | null, gear: Gear, pose: Pose): H
     c.drawImage(layer, -x * scale, -y * scale, layer.width * scale, layer.height * scale);
 
   if (cloak) at(neck, () => pin(cloak, HERO_RIG.cloak.scale, ...HERO_RIG.cloak.neck[gear.cloak!]));
-  const { scale, grip } = HERO_RIG.weapons[kind];
-  at(hand, () => pin(weapon, scale, weapon.width / 2, weapon.height - grip));
+  const { scale, grip, haft } = HERO_RIG.weapons[kind];
+  at(hand, () => pin(weapon, scale, haft[gear.weapon ?? 'common'], weapon.height - grip));
 
   // The body goes through its own layer: hair above the helm's brim has to be cut away first
   const skin = document.createElement('canvas');

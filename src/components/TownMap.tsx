@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Lock, Maximize2, Minus, Plus, Sparkles, X } from 'lucide-react';
 import { BUILDINGS, NPCS, RACES } from '../data/gameData';
-import { art, BUILDING_SPOTS, MAP_H, MAP_W, PLAZA } from '../data/townData';
+import { art, BUILDING_SPOTS, MAP_H, MAP_PAD, MAP_W, PLAZA, RACE_HEIGHT } from '../data/townData';
 import type { BuildingId, DerivedStats, SaveState } from '../types/game';
 import type { GameActions } from '../useGame';
 import { formatNum, getBuildingCost } from '../utils/format';
@@ -33,9 +33,7 @@ interface OverlapMenu {
 }
 
 const MAX_ZOOM = 1.65;
-const PAD_Y = 640; // Extended sky/hills (top) and meadow/courtyard (bottom) so portrait phones fill cleanly
-const WORLD_H = MAP_H + PAD_Y * 2;
-const mirror = { backgroundImage: `url(${art.map})`, backgroundSize: `${MAP_W}px ${MAP_H}px` };
+const WORLD_H = MAP_H + MAP_PAD * 2;
 const WALK_SPEED = 46; // map pixels per second
 const CHAT_SEC = 7;
 const HERO = 'hero';
@@ -128,7 +126,7 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
     applyView({
       scale: fit,
       x: (frame.clientWidth - MAP_W * fit) / 2,
-      y: frame.clientHeight / 2 - (PAD_Y + MAP_H / 2) * fit,
+      y: frame.clientHeight / 2 - (MAP_PAD + MAP_H / 2) * fit,
     });
   };
 
@@ -155,7 +153,7 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
       applyView({
         scale,
         x: (frame.clientWidth - MAP_W * scale) / 2,
-        y: frame.clientHeight / 2 - (PAD_Y + MAP_H / 2) * scale,
+        y: frame.clientHeight / 2 - (MAP_PAD + MAP_H / 2) * scale,
       });
     };
     centre();
@@ -263,7 +261,7 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
     const sx = e.clientX - box.left;
     const sy = e.clientY - box.top;
     const mx = (sx - view.current.x) / view.current.scale;
-    const my = (sy - view.current.y) / view.current.scale - PAD_Y;
+    const my = (sy - view.current.y) / view.current.scale - MAP_PAD;
 
     const found: TownPick[] = [primary];
     const seen = new Set<string>([pickKey(primary)]);
@@ -345,15 +343,8 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
           drag.current = { x: e.clientX, y: e.clientY, moved: true };
         }}
       >
-        <div ref={worldRef} className="town-world" style={{ width: MAP_W, height: WORLD_H }}>
-          {/* The map carries on as its own misty mirror image above and below, so tall phones see no cut edge */}
-          <div className="town-ext town-ext-top" style={{ height: PAD_Y, ...mirror }} aria-hidden="true" />
-          <div className="town-ext town-ext-bottom" style={{ top: PAD_Y + MAP_H, height: PAD_Y, ...mirror }} aria-hidden="true" />
-
-          <div
-            className="town-map-core"
-            style={{ top: PAD_Y, width: MAP_W, height: MAP_H, backgroundImage: `url(${art.map})` }}
-          >
+        <div ref={worldRef} className="town-world" style={{ width: MAP_W, height: WORLD_H, backgroundImage: `url(${art.map})` }}>
+          <div className="town-map-core" style={{ top: MAP_PAD, width: MAP_W, height: MAP_H }}>
             {BUILDINGS.map((b) => {
               const spot = BUILDING_SPOTS[b.id];
               const level = state.buildings[b.id].level;
@@ -399,7 +390,7 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
                   aria-label={`${n.name}, ${own.recruited ? `레벨 ${own.level}` : '영입 가능'}`}
                 >
                   {chat === n.id && <span className="person-chat">{n.quote}</span>}
-                  <img src={art.npc(n.id)} alt="" draggable={false} />
+                  <img src={art.npc(n.id)} alt="" draggable={false} style={{ height: 150 * RACE_HEIGHT[n.race] }} />
                   <span className="person-name" style={{ color: RACES[n.race].color }}>
                     {own.recruited ? `${n.name} ${own.level}` : `${n.name} !`}
                   </span>

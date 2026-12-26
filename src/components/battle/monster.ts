@@ -17,7 +17,7 @@ export function monster(c: Ctx, s: Scene, t: number, calm: boolean, screenTop: n
   const spawn = calm ? 0 : s.enemySpawnAnim;
   const height = s.enemyIsBoss ? BOSS_HEIGHT : HEIGHT[s.enemyType] * (s.enemyElite === 'giant' ? 1.4 : s.enemyElite ? 1.15 : 1);
   const hover = FLYING.has(s.enemyType) && !s.enemyIsBoss ? 16 + Math.sin(t * 3) * 6 : 0;
-  const x = 462 - 62 * s.enemyAttackAnim + 16 * s.enemyHurtAnim + spawn * 60 + (calm ? 0 : charge * Math.sin(t * 60) * 3);
+  const x = (s.enemyIsBoss ? 446 : 462) - 62 * s.enemyAttackAnim + 16 * s.enemyHurtAnim + spawn * 60 + (calm ? 0 : charge * Math.sin(t * 60) * 3);
 
   c.save();
   c.translate(x, GROUND);

@@ -1,10 +1,10 @@
 import { RARITY_META } from '../../data/gameData';
 import type { Rarity } from '../../types/game';
 import { draw, glow, gold, oval, white, type Ctx, type Scene } from './art';
-import { BODY_HEIGHT, heroSprite } from './heroSprite';
+import { heroSprite } from './heroSprite';
+import { HERO_RIG } from '../../data/heroRig';
 import { aura, shadow, stand } from './sprites';
 
-const HEIGHT = 122;
 const SPARK = 'M0 -6L1.5 -1.5 6 0 1.5 1.5 0 6 -1.5 1.5 -6 0 -1.5 -1.5Z';
 const shines = (r?: Rarity): r is Rarity => r !== undefined && r !== 'common';
 
@@ -21,7 +21,7 @@ export function hero(c: Ctx, s: Scene, t: number, calm: boolean): void {
   if (shines(s.gear.boots)) boots(c, RARITY_META[s.gear.boots].color, t, swing);
   if (pose) {
     // The sprite carries headroom for tall weapons, so scale by the body inside it
-    const height = ((HEIGHT + s.heroTier * 4) * pose.height) / BODY_HEIGHT;
+    const height = ((HERO_RIG.height + s.heroTier * 4) * pose.height) / (HERO_RIG.feet - HERO_RIG.top);
     const { weapon, armor } = s.gear;
     c.save();
     c.scale(1 - 0.012 * Math.sin(t * 3), 1 + 0.018 * Math.sin(t * 3));
