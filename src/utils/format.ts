@@ -110,9 +110,11 @@ export function computeDerivedStats(
     for (const a of item.affixes) addBonus({ [a.stat]: a.value });
   }
 
-  // Hero stats, class, relics
+  // Hero stats, class, relics, and permanent BM pass bonuses
   for (const key of Object.keys(HERO_STATS) as HeroStat[]) addBonus(HERO_STATS[key].bonus, state.heroStats[key]);
   for (const key of Object.keys(RELICS) as RelicId[]) addBonus(RELICS[key].bonus, state.relics[key]);
+  if (state.shop?.adFree) pct.globalRentPct += 15;
+  if (state.shop?.starterPack) pct.atkPct += 20;
   const heroClass = state.heroClass ? CLASSES[state.heroClass] : null;
   const tierMult = CLASS_TIER_MULT[classTier(state.heroLevel)];
   if (heroClass) addBonus(heroClass.bonus, tierMult);

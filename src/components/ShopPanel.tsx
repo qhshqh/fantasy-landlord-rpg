@@ -1,0 +1,230 @@
+import React, { useEffect, useState } from 'react';
+import { Check, Clock, Crown, Flame, Gem, PlayCircle, Sparkles, Users } from 'lucide-react';
+import { ZONES } from '../data/gameData';
+import { CHEST_GEMS } from '../data/rpgData';
+import type { AdBoostKind, DerivedStats, SaveState } from '../types/game';
+import type { GameActions } from '../useGame';
+import { formatNum } from '../utils/format';
+import { GameIcon } from './GameIcon';
+
+interface Props {
+  state: SaveState;
+  stats: DerivedStats;
+  actions: GameActions;
+}
+
+const AD_BOOSTS: { kind: AdBoostKind; title: string; desc: string; color: string }[] = [
+  { kind: 'goldRush', title: '황금 러시 (10분)', desc: '모든 건물 월세 & 몬스터 골드 2배', color: '#facc15' },
+  { kind: 'frenzy', title: '전투 광폭화 (10분)', desc: '공격력 +45%, 공격속도 +35%', color: '#fb7185' },
+  { kind: 'freeGems', title: '무료 보석 상자', desc: '보석 +20개 즉시 지급', color: '#38bdf8' },
+];
+
+export const ShopPanel: React.FC<Props> = ({ state, stats, actions }) => {
+  const [now, setNow] = useState(Date.now);
+  const [watching, setWatching] = useState<AdBoostKind | null>(null);
+
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  const triggerAd = (kind: AdBoostKind) => {
+    if (state.shop.adFree) {
+      actions.claimAdBoost(kind);
+      return;
+    }
+    setWatching(kind);
+    setTimeout(() => {
+      actions.claimAdBoost(kind);
+      setWatching(null);
+    }, 900);
+  };
+
+  const warpGold = Math.max(1500, Math.floor(stats.totalRentPerSec * 1800));
+
+  return (
+    <div className="list-rows">
+      {/* 1. Rewarded Ad / Free Daily Boosts */}
+      <div className="section-title">
+        <span>무료 버프 & 보상 {state.shop.adFree && <span className="badge badge-match">광고 제거 적용 중</span>}</span>
+      </div>
+      {AD_BOOSTS.map((b) => {
+        const leftMs = Math.max(0, (state.shop.adCooldowns[b.kind] ?? 0) - now);
+        const leftSec = Math.ceil(leftMs / 1000);
+        const ready = leftSec <= 0;
+        const busy = watching === b.kind;
+
+        return (
+          <div key={b.kind} className="card row-between">
+            <div>
+              <b style={{ color: b.color }}>{b.title}</b>
+              <div className="muted-sm">{b.desc}</div>
+            </div>
+            <button
+              className="btn-gold"
+              disabled={!ready || watching !== null}
+              onClick={() => triggerAd(b.kind)}
+            >
+              {busy ? (
+                '보상 수령 중...'
+              ) : !ready ? (
+                `${Math.floor(leftSec / 60)}:${String(leftSec % 60).padStart(2, '0')}`
+              ) : (
+                <>
+                  <PlayCircle size={14} /> {state.shop.adFree ? '즉시 받기' : '광고 보고 받기'}
+                </>
+              )}
+            </button>
+          </div>
+        );
+      })}
+
+      {/* 2. Gem Shop (Summon / Time Warp / Chest) */}
+      <div className="section-title">
+        <span>보석 상점</span>
+        <span className="badge badge-gold">
+          <Gem size={12} /> {formatNum(state.gems)}
+        </span>
+      </div>
+
+      <div className="card row-between">
+        <div>
+          <b className="gold-text">
+            <Users size={14} style={{ verticalAlign: -2, marginRight: 4 }} />
+            다종족 영웅 계약서
+          </b>
+          <div className="muted-sm">미영입 종족 NPC 1명 즉시 영입 (전원 보유 시 랜덤 NPC Lv.+1)</div>
+        </div>
+        <button className="btn-gold" disabled={state.gems < 40} onClick={actions.summonNpcContract}>
+          <GameIcon name="ui-gem" size={18} /> 40
+        </button>
+      </div>
+
+      <div className="card row-between">
+        <div>
+          <b style={{ color: '#fde047' }}>
+            <Clock size={14} style={{ verticalAlign: -2, marginRight: 4 }} />
+            황금 시계 (30분 월세)
+          </b>
+          <div className="muted-sm">즉시 +{formatNum(warpGold)} G 획득</div>
+        </div>
+        <button className="btn-gold" disabled={state.gems < 25} onClick={actions.buyTimeWarp}>
+          <GameIcon name="ui-gem" size={18} /> 25
+        </button>
+      </div>
+
+      <div className="card row-between">
+        <div>
+          <b style={{ color: '#c084fc' }}>
+            <Sparkles size={14} style={{ verticalAlign: -2, marginRight: 4 }} />
+            고급 장비 보급 상자
+          </b>
+          <div className="muted-sm">희귀~전설 등급 장비 1개 즉시 획득</div>
+        </div>
+        <button className="btn-gold" disabled={state.gems < CHEST_GEMS} onClick={actions.openChest}>
+          <GameIcon name="ui-gem" size={18} /> {CHEST_GEMS}
+        </button>
+      </div>
+
+      {/* 3. BM Packages (Prototype / Test Mode) */}
+      <div className="section-title">
+        <span>프리미엄 패키지</span>
+        <span className="muted-sm">프로토타입 테스트</span>
+      </div>
+
+      <div className="card row-between" style={{ borderColor: state.shop.adFree ? 'rgba(52,211,153,0.5)' : 'var(--border-gold)' }}>
+        <div>
+          <b className="gold-text">
+            <Crown size={14} style={{ verticalAlign: -2, marginRight: 4 }} />
+            광고 제거 영구 패스
+          </b>
+          <div className="muted-sm">모든 광고 보상 즉시 수령 · 영구 월세 +15% · 보석 +100</div>
+        </div>
+        {state.shop.adFree ? (
+          <span className="badge badge-match">
+            <Check size={12} /> 보유 중
+          </span>
+        ) : (
+          <button className="btn-gold" onClick={() => actions.buyBmPack('adFree')}>
+            ₩6,900
+          </button>
+        )}
+      </div>
+
+      <div className="card row-between">
+        <div>
+          <b style={{ color: '#fb923c' }}>
+            <Flame size={14} style={{ verticalAlign: -2, marginRight: 4 }} />
+            초보 영주 스타터 팩 (1회)
+          </b>
+          <div className="muted-sm">보석 +300 · 초기 자금 지원 · 영구 공격력 +20%</div>
+        </div>
+        {state.shop.starterPack ? (
+          <span className="badge badge-match">
+            <Check size={12} /> 구매 완료
+          </span>
+        ) : (
+          <button className="btn-gold" onClick={() => actions.buyBmPack('starterPack')}>
+            ₩2,900
+          </button>
+        )}
+      </div>
+
+      <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div className="row-between">
+          <div>
+            <b style={{ color: '#d8b4fe' }}>영주 성장 패스 (보스 정복 보상)</b>
+            <div className="muted-sm">즉시 보석 +150 · 구역 보스 처치마다 대량 보석 + 고급 장비!</div>
+          </div>
+          {state.shop.growthPass ? (
+            <span className="badge badge-synergy">활성화됨</span>
+          ) : (
+            <button className="btn-gold" onClick={() => actions.buyBmPack('growthPass')}>
+              ₩9,900
+            </button>
+          )}
+        </div>
+
+        <div className="two-col">
+          {ZONES.map((z) => {
+            const cleared = state.difficulty > 0 || state.bossesDefeated.includes(z.id);
+            const claimed = state.shop.growthClaimed.includes(z.id);
+            const gems = 60 + z.id * 25;
+            return (
+              <div
+                key={z.id}
+                style={{
+                  padding: '7px 9px',
+                  borderRadius: 9,
+                  background: 'rgba(10, 12, 20, 0.55)',
+                  border: `1px solid ${claimed ? 'rgba(52,211,153,0.4)' : 'rgba(255,255,255,0.08)'}`,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 6,
+                  fontSize: '0.74rem',
+                }}
+              >
+                <div>
+                  <b>{z.id + 1}구역 보스</b>
+                  <div className="muted-sm">보석 +{gems} · 상자</div>
+                </div>
+                {claimed ? (
+                  <span className="badge badge-match">완료</span>
+                ) : (
+                  <button
+                    className="btn-outline"
+                    disabled={!state.shop.growthPass || !cleared}
+                    onClick={() => actions.claimGrowthTier(z.id)}
+                  >
+                    {cleared ? '받기' : '미달성'}
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+};

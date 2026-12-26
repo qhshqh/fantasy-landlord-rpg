@@ -3,8 +3,10 @@ import {
   Building2,
   Compass,
   Crown,
+  FastForward,
   HandCoins,
   Heart,
+  PlayCircle,
   ScrollText,
   Shield,
   ShieldAlert,
@@ -30,15 +32,17 @@ import { NpcGuildPanel } from './components/NpcGuildPanel';
 import { NpcPortrait } from './components/NpcPortrait';
 import { QuestPanel } from './components/QuestPanel';
 import { RelicPanel } from './components/RelicPanel';
+import { ShopPanel } from './components/ShopPanel';
 import { TownMap } from './components/TownMap';
 
 const TABS = [
-  { id: 'quests', label: '퀘스트' },
-  { id: 'hero', label: '영웅' },
-  { id: 'gear', label: '장비' },
-  { id: 'npcs', label: '동료' },
-  { id: 'adventure', label: '모험' },
-  { id: 'relics', label: '유물' },
+  { id: 'quests', label: '퀘스트', icon: 'ui-quests' },
+  { id: 'hero', label: '영웅', icon: 'ui-hero' },
+  { id: 'gear', label: '장비', icon: 'ui-gear' },
+  { id: 'npcs', label: '동료', icon: 'ui-npcs' },
+  { id: 'adventure', label: '모험', icon: 'ui-adventure' },
+  { id: 'relics', label: '유물', icon: 'ui-relics' },
+  { id: 'shop', label: '상점', icon: 'ui-chest' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
 
@@ -66,10 +70,16 @@ export function App() {
   const questDone = quest && goalValue(state, quest.goal) >= quest.target;
   const canPickClass = !state.heroClass && state.heroLevel >= CLASS_LEVELS[0];
 
+  const shopClaimable =
+    (state.shop.growthPass
+      ? ZONES.filter((z) => (state.difficulty > 0 || state.bossesDefeated.includes(z.id)) && !state.shop.growthClaimed.includes(z.id)).length
+      : 0);
+
   const badges: Partial<Record<TabId, number>> = {
     quests: claimableCount(state),
     hero: state.statPoints + state.skillPoints + (canPickClass ? 1 : 0),
     gear: state.inventory.filter((i) => isUpgrade(state, i)).length,
+    shop: shopClaimable,
   };
 
   const canBuild = BUILDINGS.some(
@@ -262,6 +272,9 @@ export function App() {
                     <button className={`auto-toggle ${state.autoAdvance ? 'active' : ''}`} aria-pressed={state.autoAdvance} onClick={() => actions.toggle('autoAdvance')}>
                       <Compass size={15} /> 자동 진행 <span className="wide-only">{state.autoAdvance ? '켜짐' : '꺼짐'}</span>
                     </button>
+                    <button className={`auto-toggle ${state.battleSpeed === 2 ? 'active' : ''}`} aria-pressed={state.battleSpeed === 2} onClick={actions.toggleSpeed}>
+                      <FastForward size={15} /> {state.battleSpeed}x 배속
+                    </button>
                   </div>
                 </div>
               </>
@@ -300,9 +313,9 @@ export function App() {
 
         <section className={`panel side ${menuOpen ? 'open' : ''}`}>
           <nav className="tabs-bar">
-            {TABS.map(({ id, label }) => (
+            {TABS.map(({ id, label, icon }) => (
               <button key={id} className={`tab-btn ${activeTab === id ? 'active' : ''}`} aria-current={activeTab === id} onClick={() => openTab(id)}>
-                <GameIcon name={`ui-${id}`} size={30} /> {label}
+                <GameIcon name={icon} size={28} /> {label}
                 {(badges[id] ?? 0) > 0 && <span className="tab-dot">{Math.min(99, badges[id]!)}</span>}
               </button>
             ))}
@@ -323,6 +336,7 @@ export function App() {
               )}
               {activeTab === 'adventure' && <AdventurePanel state={state} actions={actions} />}
               {activeTab === 'relics' && <RelicPanel state={state} actions={actions} />}
+              {activeTab === 'shop' && <ShopPanel state={state} stats={stats} actions={actions} />}
             </div>
           </div>
         </section>
@@ -401,9 +415,14 @@ export function App() {
               <b style={{ color: '#fde047' }}>+{formatNum(offline.gold)} G</b>
               <b style={{ color: '#a5b4fc' }}>+{formatNum(offline.xp)} 경험치</b>
             </div>
-            <button className="btn-gold" autoFocus onClick={actions.closeOffline}>
-              확인
-            </button>
+            <div className="btn-group" style={{ justifyContent: 'center' }}>
+              <button className="btn-outline" onClick={actions.closeOffline}>
+                그냥 받기
+              </button>
+              <button className="btn-gold" autoFocus onClick={actions.claimOfflineDouble}>
+                <PlayCircle size={15} /> {state.shop.adFree ? '패스 즉시 2배 받기' : '광고 보고 2배 받기'}
+              </button>
+            </div>
           </div>
         </div>
       )}

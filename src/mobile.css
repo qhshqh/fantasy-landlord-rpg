@@ -47,7 +47,7 @@
   .skill-hotkey, .skill-sub { display: none; }
   .skill-name { font-size: 0.68rem; line-height: 1.15; }
 
-  .controls { display: grid; grid-template-columns: 1.3fr 1.5fr 0.8fr 0.8fr; gap: 6px; padding: 0 8px 7px; }
+  .controls { display: grid; grid-template-columns: 1.15fr 1.35fr 0.72fr 0.72fr 0.72fr; gap: 5px; padding: 0 8px 7px; }
   .controls .hustle-row { display: contents; }
   .controls button { min-width: 0; min-height: 48px; padding: 4px; font-size: 0.98rem; line-height: 1.2; white-space: normal; word-break: keep-all; }
   .controls .auto-toggle { flex-direction: column; gap: 2px; font-size: 0.68rem; }

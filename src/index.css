@@ -451,7 +451,7 @@ body,
 /* Right Management / RPG Tabs */
 .tabs-bar {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   background: linear-gradient(180deg, #262e54, #131830);
   border-bottom: 1px solid var(--gold-dim);
 }
@@ -981,6 +981,7 @@ select:focus-visible {
   font-weight: 900;
   white-space: nowrap;
   opacity: 0;
+  pointer-events: none;
   animation: rentFloat 4s ease-out infinite;
 }
 @keyframes rentFloat {
@@ -1034,7 +1035,81 @@ select:focus-visible {
   line-height: 1.4;
   word-break: keep-all;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
   z-index: 2;
+}
+.town-chooser {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 9;
+  min-width: 185px;
+  max-width: 230px;
+  padding: 6px;
+  border: 1.5px solid var(--gold);
+  border-radius: 13px;
+  background: linear-gradient(180deg, rgba(32, 24, 18, 0.97), rgba(16, 18, 30, 0.97));
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.town-chooser-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 5px 4px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #fde68a;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.town-chooser-x {
+  background: none;
+  border: 0;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 2px;
+  display: inline-flex;
+}
+.town-chooser-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 7px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-main);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+.town-chooser-item:hover {
+  background: rgba(240, 196, 92, 0.16);
+  border-color: var(--gold);
+}
+.town-chooser-item img,
+.town-chooser-item .chooser-hero {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+.town-chooser-item span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.town-chooser-item b {
+  font-size: 0.8rem;
+  line-height: 1.2;
+}
+.town-chooser-item em {
+  font-style: normal;
+  font-size: 0.68rem;
+  color: var(--text-muted);
 }
 .town-zoom { position: absolute; left: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 6px; z-index: 6; }
 .town-zoom .icon-btn { background: rgba(12, 14, 22, 0.85); }

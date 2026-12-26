@@ -610,6 +610,7 @@ export function createInitialState(): SaveState {
     npcs,
     equipment: { weapon: 0, armor: 0, helm: 0, boots: 0, ring: 0, cloak: 0 },
     autoSkill: false,
+    battleSpeed: 1,
     muted: false,
     clicks: 0,
     monstersKilled: 0,
@@ -636,5 +637,12 @@ export function createInitialState(): SaveState {
     skillsCast: 0,
     itemsFound: 0,
     lastSeen: 0,
+    shop: {
+      adFree: false,
+      starterPack: false,
+      growthPass: false,
+      growthClaimed: [],
+      adCooldowns: { goldRush: 0, frenzy: 0, freeGems: 0 },
+    },
   };
 }

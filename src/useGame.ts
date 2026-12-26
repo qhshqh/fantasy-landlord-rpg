@@ -26,7 +26,9 @@ import {
   STAT_RESET_GEMS,
 } from './data/rpgData';
 import type {
+  AdBoostKind,
   BattleSnapshot,
+  BmPackId,
   BuildingId,
   ClassId,
   EquipSlot,
@@ -769,18 +771,20 @@ export function useGame() {
       const elapsed = Math.min(OFFLINE_MAX_SEC, (now - lastTime) / 1000);
       lastTime = now;
       const dt = Math.min(0.15, elapsed);
+      const speed = stateRef.current.battleSpeed ?? 1;
+      const combatDt = dt * speed;
       const b = battle.current;
       const st = statsRef.current;
 
       // Browsers slow timers in hidden tabs, so rent uses real time while the fight uses capped time.
       rentGold += st.totalRentPerSec * elapsed;
-      b.guard = Math.max(0, b.guard - dt);
-      b.guardCd = Math.max(0, b.guardCd - dt);
-      b.phoenixCd = Math.max(0, b.phoenixCd - dt);
-      healHero(st.hpRegen * dt, false);
-      tickHero(dt);
-      tickEnemy(dt);
-      syncSnapshot(dt);
+      b.guard = Math.max(0, b.guard - combatDt);
+      b.guardCd = Math.max(0, b.guardCd - combatDt);
+      b.phoenixCd = Math.max(0, b.phoenixCd - combatDt);
+      healHero(st.hpRegen * combatDt, false);
+      tickHero(combatDt);
+      tickEnemy(combatDt);
+      syncSnapshot(combatDt);
 
       uiAccum += dt;
       if (uiAccum >= 0.2) {
@@ -789,7 +793,7 @@ export function useGame() {
           rentGold = 0;
           update((s) => addGold(s, gold));
         }
-        flushUi(uiAccum);
+        flushUi(uiAccum * speed);
         uiAccum = 0;
       }
 
@@ -815,7 +819,117 @@ export function useGame() {
     guard,
     closeLoot: () => setLoot(null),
     closeOffline: () => setOffline(null),
+    claimOfflineDouble() {
+      if (!offline) return;
+      const extraGold = offline.gold;
+      const extraXp = offline.xp;
+      update((s) => gainXp(addGold(s, extraGold), extraXp));
+      sfx.bossVictory();
+      pushLog(`🎁 부재중 보상 2배 수령 완료! 추가 +${formatNum(extraGold)}G, +${formatNum(extraXp)} EXP`);
+      setOffline(null);
+    },
     toggle: (key: 'muted' | 'autoSkill' | 'autoAdvance') => update((s) => ({ ...s, [key]: !s[key] })),
+    toggleSpeed() {
+      update((s) => ({ ...s, battleSpeed: s.battleSpeed === 2 ? 1 : 2 }));
+    },
+
+    claimAdBoost(kind: AdBoostKind) {
+      const now = Date.now();
+      const s = stateRef.current;
+      if ((s.shop.adCooldowns[kind] ?? 0) > now) return;
+      const cdMs = s.shop.adFree ? 120_000 : 300_000;
+      update((cur) => ({
+        ...cur,
+        gems: kind === 'freeGems' ? cur.gems + 20 : cur.gems,
+        shop: {
+          ...cur.shop,
+          adCooldowns: { ...cur.shop.adCooldowns, [kind]: now + cdMs },
+        },
+      }));
+      if (kind === 'goldRush' || kind === 'frenzy') {
+        const current = buffsRef.current[kind];
+        buffsRef.current = { ...buffsRef.current, [kind]: Math.max(current, 600) };
+        setBuffTimers(buffsRef.current);
+      }
+      sfx.bossVictory();
+      const msg =
+        kind === 'goldRush'
+          ? '💰 황금 러시 10분 발동! 모든 골드·월세 수익 2배!'
+          : kind === 'frenzy'
+            ? '🔥 전투 광폭화 10분 발동! 공격력 +45% · 공속 +35%!'
+            : '💎 무료 보석 +20개 획득!';
+      pushLog(msg);
+    },
+
+    buyBmPack(pack: BmPackId) {
+      const s = stateRef.current;
+      if (s.shop[pack]) return;
+      sfx.bossVictory();
+      if (pack === 'adFree') {
+        update((cur) => ({ ...cur, gems: cur.gems + 100, shop: { ...cur.shop, adFree: true } }));
+        pushLog('👑 [광고 제거 영구 패스] 활성화! 모든 광고 보상 즉시 수령 + 영구 월세 +15% + 보석 100개!');
+      } else if (pack === 'starterPack') {
+        const bonusGold = Math.max(3000, Math.floor(statsRef.current.totalRentPerSec * 120));
+        update((cur) => ({
+          ...addGold(cur, bonusGold),
+          gems: cur.gems + 300,
+          shop: { ...cur.shop, starterPack: true },
+        }));
+        pushLog(`🎁 [초보 영주 스타터 팩] 수령! 보석 +300 · +${formatNum(bonusGold)}G · 영구 공격력 +20%!`);
+      } else if (pack === 'growthPass') {
+        update((cur) => ({ ...cur, gems: cur.gems + 150, shop: { ...cur.shop, growthPass: true } }));
+        pushLog('📜 [영주 성장 패스] 해금! 구역 보스 처치 단계별 프리미엄 보상을 수령하세요!');
+      }
+    },
+
+    claimGrowthTier(zoneId: number) {
+      const s = stateRef.current;
+      if (!s.shop.growthPass) return;
+      if (!s.bossesDefeated.includes(zoneId) && s.difficulty === 0) return;
+      if (s.shop.growthClaimed.includes(zoneId)) return;
+      const gemReward = 60 + zoneId * 25;
+      update((cur) => ({
+        ...cur,
+        gems: cur.gems + gemReward,
+        shop: { ...cur.shop, growthClaimed: [...cur.shop.growthClaimed, zoneId] },
+      }));
+      findItem(rollItem(worldPower(s.difficulty, Math.max(s.maxUnlockedZone, zoneId)), 'chest'));
+      sfx.bossVictory();
+      pushLog(`👑 성장 패스 ${zoneId + 1}구역 보상 수령! 보석 +${gemReward} & 고급 장비 지급!`);
+    },
+
+    summonNpcContract() {
+      const s = stateRef.current;
+      const COST = 40;
+      if (s.gems < COST) return;
+      const lockedPool = NPCS.filter((n) => !s.npcs[n.id].recruited);
+      if (lockedPool.length > 0) {
+        const pick = lockedPool[Math.floor(Math.random() * lockedPool.length)];
+        buy('gems', COST, (cur) => ({
+          ...cur,
+          npcs: { ...cur.npcs, [pick.id]: { ...cur.npcs[pick.id], recruited: true, level: 1 } },
+          party: cur.party.length < PARTY_MAX ? [...cur.party, pick.id] : cur.party,
+        }));
+        sfx.bossVictory();
+        pushLog(`✨ [다종족 계약 소환] ${pick.name} (${pick.title}) 영입 성공!`);
+      } else {
+        const pick = NPCS[Math.floor(Math.random() * NPCS.length)];
+        buy('gems', COST, (cur) => ({
+          ...cur,
+          npcs: { ...cur.npcs, [pick.id]: { ...cur.npcs[pick.id], level: cur.npcs[pick.id].level + 1 } },
+        }));
+        sfx.bossVictory();
+        pushLog(`✨ [다종족 계약 소환] ${pick.name} 강화 성공! (Lv.${s.npcs[pick.id].level + 1})`);
+      }
+    },
+
+    buyTimeWarp() {
+      const COST = 25;
+      const gain = Math.max(1500, Math.floor(statsRef.current.totalRentPerSec * 1800));
+      if (!buy('gems', COST, (cur) => addGold(cur, gain))) return;
+      sfx.coin();
+      pushLog(`⏳ [황금 시계] 30분치 영지 월세 +${formatNum(gain)}G 즉시 수령!`);
+    },
 
     beg() {
       sfx.coin();

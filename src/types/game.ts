@@ -252,6 +252,17 @@ export interface NpcState {
   assignedBuilding: BuildingId | null;
 }
 
+export type AdBoostKind = 'goldRush' | 'frenzy' | 'freeGems';
+export type BmPackId = 'adFree' | 'starterPack' | 'growthPass';
+
+export interface ShopState {
+  adFree: boolean;
+  starterPack: boolean;
+  growthPass: boolean;
+  growthClaimed: number[];
+  adCooldowns: Record<AdBoostKind, number>; // epoch ms when available again
+}
+
 export interface SaveState {
   gold: number;
   totalGoldEarned: number;
@@ -264,6 +275,7 @@ export interface SaveState {
   npcs: Record<string, NpcState>;
   equipment: Record<EquipSlot, number>;
   autoSkill: boolean;
+  battleSpeed: 1 | 2;
   muted: boolean;
   clicks: number;
   monstersKilled: number;
@@ -294,6 +306,7 @@ export interface SaveState {
   skillsCast: number;
   itemsFound: number;
   lastSeen: number; // epoch ms, for offline rewards
+  shop: ShopState;
 }
 
 export interface DerivedStats {

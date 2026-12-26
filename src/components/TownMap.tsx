@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Lock, Minus, Plus, X } from 'lucide-react';
+import { Lock, Maximize2, Minus, Plus, X } from 'lucide-react';
 import { BUILDINGS, NPCS, RACES } from '../data/gameData';
 import { art, BUILDING_SPOTS, MAP_H, MAP_W, PLAZA } from '../data/townData';
 import type { BuildingId, DerivedStats, SaveState } from '../types/game';
@@ -26,8 +26,13 @@ interface Walker extends Point {
   rest: number;
   flip: boolean;
 }
+interface OverlapMenu {
+  x: number; // screen-relative inside .town
+  y: number;
+  items: TownPick[];
+}
 
-const MAX_ZOOM = 1.6;
+const MAX_ZOOM = 1.65;
 const WALK_SPEED = 46; // map pixels per second
 const CHAT_SEC = 7;
 const HERO = 'hero';
@@ -36,11 +41,11 @@ const nearby = (p: Point, spread: number): Point => ({
   x: p.x + (Math.random() - 0.5) * spread,
   y: p.y + (Math.random() - 0.5) * spread * 0.45,
 });
-/** Beside the front corner of a lot, alternating sides so people do not cover the name plate. */
+/** Stand slightly outside the front corner so NPCs crowd buildings less. */
 const besideLot = (id: BuildingId, order: number): Point => {
   const { x, y, size } = BUILDING_SPOTS[id];
   const side = order % 2 ? 1 : -1;
-  return { x: x + side * size * (0.5 - Math.floor(order / 2) * 0.12), y: y + 8 + Math.floor(order / 2) * 40 };
+  return { x: x + side * size * (0.56 - Math.floor(order / 2) * 0.1), y: y + 22 + Math.floor(order / 2) * 38 };
 };
 /** A spot on the plaza ring, on the side facing `from` so the walk never crosses the fountain. */
 const plazaSpot = (from: Point, spread: number): Point => {
@@ -49,6 +54,8 @@ const plazaSpot = (from: Point, spread: number): Point => {
 };
 const strollNear = (home: Point, at: Point, spread: number): Point =>
   home === PLAZA ? plazaSpot(at, 1.1) : nearby(home, spread);
+
+const pickKey = (p: TownPick) => (p.kind === 'hero' ? 'hero' : `${p.kind}:${p.id}`);
 
 export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
   const frameRef = useRef<HTMLDivElement>(null);
@@ -60,6 +67,7 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
   const walkers = useRef(new Map<string, Walker>());
   const walkerEls = useRef(new Map<string, HTMLButtonElement>());
   const [pick, setPick] = useState<TownPick | null>(null);
+  const [overlap, setOverlap] = useState<OverlapMenu | null>(null);
   const [chat, setChat] = useState<string | null>(null);
 
   // Everyone who could be met right now: hired companions plus those still looking for a lord.
@@ -69,8 +77,6 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
   );
   const homes = useRef(new Map<string, Point>());
   useEffect(() => {
-    // Workers stay by their building, idle companions on the plaza, and newcomers wait
-    // beside the building they would be best at.
     const next = new Map<string, Point>([[HERO, PLAZA]]);
     const crowd: Partial<Record<BuildingId, number>> = {};
     for (const n of people) {
@@ -82,18 +88,41 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
     homes.current = next;
   }, [people, state.npcs]);
 
+  /** Minimum scale fits the entire 1536x1024 estate inside the frame without needing to drag. */
+  const getFitScale = (frame: HTMLDivElement) =>
+    Math.min(frame.clientWidth / MAP_W, frame.clientHeight / MAP_H) * 0.98;
+
   const applyView = (next: Partial<typeof view.current>) => {
     const frame = frameRef.current;
     const world = worldRef.current;
     if (!frame || !world) return;
-    const cover = Math.max(frame.clientWidth / MAP_W, frame.clientHeight / MAP_H);
+    const fit = getFitScale(frame);
     const v = { ...view.current, ...next };
-    v.scale = Math.min(MAX_ZOOM, Math.max(cover, v.scale));
-    v.x = Math.min(0, Math.max(frame.clientWidth - MAP_W * v.scale, v.x));
-    v.y = Math.min(0, Math.max(frame.clientHeight - MAP_H * v.scale, v.y));
+    v.scale = Math.min(MAX_ZOOM, Math.max(fit, v.scale));
+    const scaledW = MAP_W * v.scale;
+    const scaledH = MAP_H * v.scale;
+    v.x =
+      scaledW <= frame.clientWidth
+        ? (frame.clientWidth - scaledW) / 2
+        : Math.min(0, Math.max(frame.clientWidth - scaledW, v.x));
+    v.y =
+      scaledH <= frame.clientHeight
+        ? (frame.clientHeight - scaledH) / 2
+        : Math.min(0, Math.max(frame.clientHeight - scaledH, v.y));
     view.current = v;
     world.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.scale})`;
-    world.style.setProperty('--zoom', String(v.scale)); // labels divide by this to stay readable
+    world.style.setProperty('--zoom', String(Math.max(0.45, v.scale)));
+  };
+
+  const resetOverview = () => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    const fit = getFitScale(frame);
+    applyView({
+      scale: fit,
+      x: (frame.clientWidth - MAP_W * fit) / 2,
+      y: (frame.clientHeight - MAP_H * fit) / 2,
+    });
   };
 
   const zoomAt = (factor: number, cx?: number, cy?: number) => {
@@ -102,8 +131,8 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
     const px = cx ?? frame.clientWidth / 2;
     const py = cy ?? frame.clientHeight / 2;
     const { x, y, scale } = view.current;
-    const cover = Math.max(frame.clientWidth / MAP_W, frame.clientHeight / MAP_H);
-    const next = Math.min(MAX_ZOOM, Math.max(cover, scale * factor));
+    const fit = getFitScale(frame);
+    const next = Math.min(MAX_ZOOM, Math.max(fit, scale * factor));
     applyView({ scale: next, x: px - ((px - x) / scale) * next, y: py - ((py - y) / scale) * next });
   };
 
@@ -111,14 +140,17 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
     const frame = frameRef.current;
     if (!frame) return;
     const centre = () => {
-      const cover = Math.max(frame.clientWidth / MAP_W, frame.clientHeight / MAP_H);
-      const scale = view.current.scale || cover;
-      applyView({ scale, x: frame.clientWidth / 2 - PLAZA.x * scale, y: frame.clientHeight / 2 - PLAZA.y * scale });
+      const fit = getFitScale(frame);
+      const scale = view.current.scale ? Math.max(fit, view.current.scale) : fit;
+      applyView({
+        scale,
+        x: (frame.clientWidth - MAP_W * scale) / 2,
+        y: (frame.clientHeight - MAP_H * scale) / 2,
+      });
     };
     centre();
     const watcher = new ResizeObserver(centre);
     watcher.observe(frame);
-    // React attaches wheel listeners as passive, which cannot stop the page from scrolling.
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       const box = frame.getBoundingClientRect();
@@ -182,7 +214,6 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
   }, []);
 
   useEffect(() => {
-    // Reads the ref: `people` is rebuilt several times a second and would keep restarting the timer
     const id = setInterval(() => {
       const ids = [...homes.current.keys()].filter((key) => key !== HERO);
       setChat(ids[Math.floor(Math.random() * ids.length)] ?? null);
@@ -192,11 +223,9 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
 
   const release = (e: React.PointerEvent) => {
     pointers.current.delete(e.pointerId);
-    // The finger that stays down carries on panning from where it is
     const [left] = pointers.current.values();
     if (left && drag.current) drag.current = { ...left, moved: true };
   };
-  /** One finger moved while the other stayed: zoom by the change in distance, around their midpoint. */
   const pinch = (still: Point, from: Point, to: Point) => {
     const box = frameRef.current!.getBoundingClientRect();
     const gap = (p: Point) => Math.max(1, Math.hypot(p.x - still.x, p.y - still.y));
@@ -204,9 +233,71 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
     zoomAt(gap(to) / gap(from), (to.x + still.x) / 2 - box.left, (to.y + still.y) / 2 - box.top);
   };
 
-  const choose = (next: TownPick) => () => {
-    if (!drag.current?.moved) setPick(next);
+  /**
+   * Overlap-aware targeting: when buildings and NPCs overlap or stand close together,
+   * show a compact quick-picker right where the user tapped so either can be selected in 1 tap.
+   */
+  const choose = (primary: TownPick) => (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (drag.current?.moved) return;
+
+    const frame = frameRef.current;
+    if (!frame || e.detail === 0) {
+      // Keyboard Enter/Space activation opens directly
+      setOverlap(null);
+      setPick(primary);
+      return;
+    }
+
+    const box = frame.getBoundingClientRect();
+    const sx = e.clientX - box.left;
+    const sy = e.clientY - box.top;
+    const mx = (sx - view.current.x) / view.current.scale;
+    const my = (sy - view.current.y) / view.current.scale;
+
+    const found: TownPick[] = [primary];
+    const seen = new Set<string>([pickKey(primary)]);
+    const add = (p: TownPick) => {
+      const k = pickKey(p);
+      if (!seen.has(k)) {
+        seen.add(k);
+        found.push(p);
+      }
+    };
+
+    // Check nearby walkers (NPCs & Hero) within generous touch radius
+    const personRadius = Math.max(58, 42 / Math.max(0.4, view.current.scale));
+    for (const [id, w] of walkers.current) {
+      const dist = Math.hypot(mx - w.x, my - (w.y - 54));
+      if (dist <= personRadius) {
+        add(id === HERO ? { kind: 'hero' } : { kind: 'npc', id });
+      }
+    }
+
+    // Check nearby buildings whose footprint overlaps the click point
+    for (const b of BUILDINGS) {
+      const spot = BUILDING_SPOTS[b.id];
+      const halfW = spot.size * 0.44;
+      const topY = spot.y - spot.size * 0.82;
+      const botY = spot.y + 30;
+      if (mx >= spot.x - halfW && mx <= spot.x + halfW && my >= topY && my <= botY) {
+        add({ kind: 'building', id: b.id });
+      }
+    }
+
+    if (found.length <= 1) {
+      setOverlap(null);
+      setPick(primary);
+    } else {
+      setPick(null);
+      setOverlap({
+        x: Math.max(110, Math.min(box.width - 110, sx)),
+        y: Math.max(70, Math.min(box.height - 90, sy)),
+        items: found.slice(0, 5),
+      });
+    }
   };
+
   const setWalkerEl = (id: string) => (el: HTMLButtonElement | null) => {
     if (el) walkerEls.current.set(id, el);
     else walkerEls.current.delete(id);
@@ -217,6 +308,9 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
       <div
         ref={frameRef}
         className="town-frame"
+        onClick={() => {
+          if (!drag.current?.moved && overlap) setOverlap(null);
+        }}
         onPointerDown={(e) => {
           pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
           if (pointers.current.size === 1) drag.current = { x: e.clientX, y: e.clientY, moved: false };
@@ -297,7 +391,85 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
         </div>
       </div>
 
+      {/* Overlap quick-picker when buildings & NPCs are close */}
+      {overlap && (
+        <div
+          className="town-chooser"
+          style={{ left: overlap.x, top: overlap.y }}
+          role="menu"
+          aria-label="겹친 대상 선택"
+        >
+          <div className="town-chooser-head">
+            <span>대상 선택</span>
+            <button className="town-chooser-x" aria-label="닫기" onClick={() => setOverlap(null)}>
+              <X size={13} />
+            </button>
+          </div>
+          {overlap.items.map((item) => {
+            if (item.kind === 'building') {
+              const b = BUILDINGS.find((x) => x.id === item.id)!;
+              const lv = state.buildings[item.id].level;
+              return (
+                <button
+                  key={pickKey(item)}
+                  className="town-chooser-item"
+                  onClick={() => {
+                    setOverlap(null);
+                    setPick(item);
+                  }}
+                >
+                  <img src={art.building(item.id)} alt="" />
+                  <span>
+                    <b>{b.name}</b>
+                    <em>{lv > 0 ? `Lv.${lv}` : '건물'}</em>
+                  </span>
+                </button>
+              );
+            }
+            if (item.kind === 'npc') {
+              const n = NPCS.find((x) => x.id === item.id)!;
+              const own = state.npcs[item.id];
+              return (
+                <button
+                  key={pickKey(item)}
+                  className="town-chooser-item"
+                  onClick={() => {
+                    setOverlap(null);
+                    setPick(item);
+                  }}
+                >
+                  <img src={art.npc(item.id)} alt="" />
+                  <span>
+                    <b style={{ color: RACES[n.race].color }}>{n.name}</b>
+                    <em>{own.recruited ? `${RACES[n.race].name} Lv.${own.level}` : '영입 가능'}</em>
+                  </span>
+                </button>
+              );
+            }
+            return (
+              <button
+                key="hero"
+                className="town-chooser-item"
+                onClick={() => {
+                  setOverlap(null);
+                  setPick(item);
+                }}
+              >
+                <HeroFigure heroClass={state.heroClass} gear={gearLook(state.equipped)} className="chooser-hero" />
+                <span>
+                  <b>내 영웅</b>
+                  <em>Lv.{state.heroLevel}</em>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       <div className="town-zoom">
+        <button className="icon-btn" aria-label="전체 영지 보기" title="전체 영지 보기" onClick={resetOverview}>
+          <Maximize2 size={15} />
+        </button>
         <button className="icon-btn" aria-label="지도 확대" onClick={() => zoomAt(1.25)}>
           <Plus size={16} />
         </button>
