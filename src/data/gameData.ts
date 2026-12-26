@@ -599,6 +599,7 @@ export function createInitialState(): SaveState {
     npcs[n.id] = { recruited: false, level: 1, assignedBuilding: null };
   }
   return {
+    nickname: '초보 영주',
     gold: 30,
     totalGoldEarned: 30,
     gems: 0,
@@ -610,7 +611,6 @@ export function createInitialState(): SaveState {
     npcs,
     equipment: { weapon: 0, armor: 0, helm: 0, boots: 0, ring: 0, cloak: 0 },
     autoSkill: false,
-    battleSpeed: 1,
     muted: false,
     clicks: 0,
     monstersKilled: 0,
@@ -639,6 +639,8 @@ export function createInitialState(): SaveState {
     lastSeen: 0,
     shop: {
       adFree: false,
+      monthlyPass: false,
+      lastMonthlyGemDay: '',
       starterPack: false,
       growthPass: false,
       growthClaimed: [],

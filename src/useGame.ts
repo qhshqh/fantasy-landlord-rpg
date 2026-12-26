@@ -632,7 +632,7 @@ export function useGame() {
       if (foe.isBoss && foe.attacks % HEAVY_EVERY === HEAVY_EVERY - 1) {
         foe.charge = 0.01;
         // Auto mode only blocks half of them, so guarding by hand stays worth it.
-        b.autoGuard = stateRef.current.autoSkill && Math.random() < 0.5;
+        b.autoGuard = stateRef.current.shop.monthlyPass && stateRef.current.autoSkill && Math.random() < 0.5;
         spawnText(ENEMY_X, 150, '강공격 준비!', '#f87171', 19);
       } else {
         enemyStrikes(false);
@@ -645,7 +645,7 @@ export function useGame() {
       const st = statsRef.current;
       const s = stateRef.current;
 
-      if (s.autoSkill) {
+      if (s.shop.monthlyPass && s.autoSkill) {
         const ready = autoSkills(s).find(
           (k) => cooldownsRef.current[k.id] <= 0 && !(k.id === 'lords_blessing' && snap.heroHp > st.maxHp * 0.72)
         );
@@ -771,20 +771,18 @@ export function useGame() {
       const elapsed = Math.min(OFFLINE_MAX_SEC, (now - lastTime) / 1000);
       lastTime = now;
       const dt = Math.min(0.15, elapsed);
-      const speed = stateRef.current.battleSpeed ?? 1;
-      const combatDt = dt * speed;
       const b = battle.current;
       const st = statsRef.current;
 
       // Browsers slow timers in hidden tabs, so rent uses real time while the fight uses capped time.
       rentGold += st.totalRentPerSec * elapsed;
-      b.guard = Math.max(0, b.guard - combatDt);
-      b.guardCd = Math.max(0, b.guardCd - combatDt);
-      b.phoenixCd = Math.max(0, b.phoenixCd - combatDt);
-      healHero(st.hpRegen * combatDt, false);
-      tickHero(combatDt);
-      tickEnemy(combatDt);
-      syncSnapshot(combatDt);
+      b.guard = Math.max(0, b.guard - dt);
+      b.guardCd = Math.max(0, b.guardCd - dt);
+      b.phoenixCd = Math.max(0, b.phoenixCd - dt);
+      healHero(st.hpRegen * dt, false);
+      tickHero(dt);
+      tickEnemy(dt);
+      syncSnapshot(dt);
 
       uiAccum += dt;
       if (uiAccum >= 0.2) {
@@ -793,7 +791,7 @@ export function useGame() {
           rentGold = 0;
           update((s) => addGold(s, gold));
         }
-        flushUi(uiAccum * speed);
+        flushUi(uiAccum);
         uiAccum = 0;
       }
 
@@ -828,9 +826,83 @@ export function useGame() {
       pushLog(`🎁 부재중 보상 2배 수령 완료! 추가 +${formatNum(extraGold)}G, +${formatNum(extraXp)} EXP`);
       setOffline(null);
     },
-    toggle: (key: 'muted' | 'autoSkill' | 'autoAdvance') => update((s) => ({ ...s, [key]: !s[key] })),
-    toggleSpeed() {
-      update((s) => ({ ...s, battleSpeed: s.battleSpeed === 2 ? 1 : 2 }));
+    toggle: (key: 'muted' | 'autoSkill' | 'autoAdvance') => {
+      if (key === 'autoSkill' && !stateRef.current.shop.monthlyPass) {
+        pushLog('🔒 자동 스킬은 [영주 편의 정액권] 보유 시 사용할 수 있습니다! 상점 탭을 확인하세요.');
+        return;
+      }
+      update((s) => ({ ...s, [key]: !s[key] }));
+    },
+
+    setNickname(name: string) {
+      const clean = name.trim().slice(0, 14);
+      if (!clean) return;
+      update((s) => ({ ...s, nickname: clean }));
+    },
+
+    autoAssignNpcs() {
+      const s = stateRef.current;
+      const owned = BUILDINGS.filter((b) => s.buildings[b.id].level > 0).sort((a, b) => b.baseRent - a.baseRent);
+      const recruited = NPCS.filter((n) => s.npcs[n.id]?.recruited).sort(
+        (a, b) => (s.npcs[b.id].level * b.recruitCost) - (s.npcs[a.id].level * a.recruitCost)
+      );
+      if (owned.length === 0 || recruited.length === 0) {
+        pushLog('💡 자동 배치할 건물 또는 영입된 동료가 없습니다.');
+        return;
+      }
+
+      const nextBuildings = { ...s.buildings };
+      const nextNpcs = { ...s.npcs };
+      const slotsLeft = new Map<BuildingId, number>();
+      const racesIn = new Map<BuildingId, Set<string>>();
+
+      for (const b of BUILDINGS) {
+        nextBuildings[b.id] = { ...s.buildings[b.id], assignedNpcIds: [] };
+        slotsLeft.set(b.id, getBuildingUnlockedSlots(b.id, s.buildings[b.id].level));
+        racesIn.set(b.id, new Set());
+      }
+      for (const n of NPCS) {
+        nextNpcs[n.id] = { ...s.npcs[n.id], assignedBuilding: null };
+      }
+
+      const placed = new Set<string>();
+      let matchCount = 0;
+
+      // Pass 1: Preferred building (천직 1.5배) first
+      for (const n of recruited) {
+        const pref = n.preferredBuilding;
+        if ((slotsLeft.get(pref) ?? 0) > 0) {
+          nextBuildings[pref].assignedNpcIds.push(n.id);
+          nextNpcs[n.id].assignedBuilding = pref;
+          slotsLeft.set(pref, slotsLeft.get(pref)! - 1);
+          racesIn.get(pref)!.add(n.race);
+          placed.add(n.id);
+          matchCount++;
+        }
+      }
+
+      // Pass 2: Remaining NPCs -> maximize multi-race synergy on highest-rent buildings
+      for (const n of recruited) {
+        if (placed.has(n.id)) continue;
+        const candidates = owned.filter((b) => (slotsLeft.get(b.id) ?? 0) > 0);
+        if (candidates.length === 0) break;
+        candidates.sort((a, b) => {
+          const aNewRace = racesIn.get(a.id)!.has(n.race) ? 0 : 1;
+          const bNewRace = racesIn.get(b.id)!.has(n.race) ? 0 : 1;
+          if (aNewRace !== bNewRace) return bNewRace - aNewRace;
+          return b.baseRent * s.buildings[b.id].level - a.baseRent * s.buildings[a.id].level;
+        });
+        const best = candidates[0].id;
+        nextBuildings[best].assignedNpcIds.push(n.id);
+        nextNpcs[n.id].assignedBuilding = best;
+        slotsLeft.set(best, slotsLeft.get(best)! - 1);
+        racesIn.get(best)!.add(n.race);
+        placed.add(n.id);
+      }
+
+      update((cur) => ({ ...cur, buildings: nextBuildings, npcs: nextNpcs }));
+      sfx.bossVictory();
+      pushLog(`✨ 동료 ${placed.size}명 최적 자동 배치 완료! (천직 매칭 ${matchCount}명 · 다종족 시너지 우선)`);
     },
 
     claimAdBoost(kind: AdBoostKind) {
@@ -868,6 +940,15 @@ export function useGame() {
       if (pack === 'adFree') {
         update((cur) => ({ ...cur, gems: cur.gems + 100, shop: { ...cur.shop, adFree: true } }));
         pushLog('👑 [광고 제거 영구 패스] 활성화! 모든 광고 보상 즉시 수령 + 영구 월세 +15% + 보석 100개!');
+      } else if (pack === 'monthlyPass') {
+        const today = new Date().toISOString().slice(0, 10);
+        update((cur) => ({
+          ...cur,
+          gems: cur.gems + 120,
+          autoSkill: true,
+          shop: { ...cur.shop, monthlyPass: true, lastMonthlyGemDay: today },
+        }));
+        pushLog('⚡ [영주 편의 정액권] 활성화! 자동 스킬 해금 + 즉시 보석 120개 + 매일 보석 30개 + 월세 +10%!');
       } else if (pack === 'starterPack') {
         const bonusGold = Math.max(3000, Math.floor(statsRef.current.totalRentPerSec * 120));
         update((cur) => ({
@@ -880,6 +961,19 @@ export function useGame() {
         update((cur) => ({ ...cur, gems: cur.gems + 150, shop: { ...cur.shop, growthPass: true } }));
         pushLog('📜 [영주 성장 패스] 해금! 구역 보스 처치 단계별 프리미엄 보상을 수령하세요!');
       }
+    },
+
+    claimMonthlyGems() {
+      const today = new Date().toISOString().slice(0, 10);
+      const s = stateRef.current;
+      if (!s.shop.monthlyPass || s.shop.lastMonthlyGemDay === today) return;
+      update((cur) => ({
+        ...cur,
+        gems: cur.gems + 30,
+        shop: { ...cur.shop, lastMonthlyGemDay: today },
+      }));
+      sfx.coin();
+      pushLog('💎 [영주 편의 정액권] 오늘의 보석 +30개 수령!');
     },
 
     claimGrowthTier(zoneId: number) {

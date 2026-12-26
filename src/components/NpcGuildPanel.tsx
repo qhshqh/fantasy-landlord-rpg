@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowUpCircle, Lock, MapPin, Swords, UserPlus } from 'lucide-react';
+import { ArrowUpCircle, Lock, MapPin, Sparkles, Swords, UserPlus } from 'lucide-react';
 import { BUILDINGS, NPCS, RACES, RARITY_META, ZONES } from '../data/gameData';
 import { PARTY_MAX } from '../data/rpgData';
 import type { RaceId, SaveState } from '../types/game';
@@ -12,6 +12,7 @@ interface NpcGuildPanelProps {
   onRecruitNpc: (npcId: string) => void;
   onUpgradeNpc: (npcId: string) => void;
   onToggleParty: (npcId: string) => void;
+  onAutoAssign: () => void;
 }
 
 const ROLE_DESC = {
@@ -25,6 +26,7 @@ export const NpcGuildPanel: React.FC<NpcGuildPanelProps> = ({
   onRecruitNpc,
   onUpgradeNpc,
   onToggleParty,
+  onAutoAssign,
 }) => {
   const [raceFilter, setRaceFilter] = useState<RaceId | 'all'>('all');
 
@@ -38,6 +40,9 @@ export const NpcGuildPanel: React.FC<NpcGuildPanelProps> = ({
         <div style={{ fontSize: '0.8rem', color: '#fde68a', fontWeight: 700 }}>
           영입한 동료 {recruitedCount} / {NPCS.length}명 · 전투 파티 {state.party.length} / {PARTY_MAX}명
         </div>
+        <button className="btn-gold" disabled={recruitedCount === 0} onClick={onAutoAssign}>
+          <Sparkles size={14} /> 영지 자동 배치
+        </button>
       </div>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>

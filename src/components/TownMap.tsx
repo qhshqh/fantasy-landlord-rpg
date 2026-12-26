@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Lock, Maximize2, Minus, Plus, X } from 'lucide-react';
+import { Lock, Maximize2, Minus, Plus, Sparkles, X } from 'lucide-react';
 import { BUILDINGS, NPCS, RACES } from '../data/gameData';
 import { art, BUILDING_SPOTS, MAP_H, MAP_W, PLAZA } from '../data/townData';
 import type { BuildingId, DerivedStats, SaveState } from '../types/game';
@@ -465,6 +465,16 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
           })}
         </div>
       )}
+
+      <div className="town-top-actions">
+        <button
+          className="btn-gold town-auto-btn"
+          onClick={actions.autoAssignNpcs}
+          title="천직(1.5배)과 다종족 상권 시너지를 최우선으로 자동 배치합니다"
+        >
+          <Sparkles size={14} /> 동료 자동 배치
+        </button>
+      </div>
 
       <div className="town-zoom">
         <button className="icon-btn" aria-label="전체 영지 보기" title="전체 영지 보기" onClick={resetOverview}>

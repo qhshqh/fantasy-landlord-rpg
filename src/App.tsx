@@ -3,14 +3,15 @@ import {
   Building2,
   Compass,
   Crown,
-  FastForward,
   HandCoins,
   Heart,
+  Lock,
   PlayCircle,
   ScrollText,
   Shield,
   ShieldAlert,
   Swords,
+  Trophy,
   Volume2,
   VolumeX,
   X,
@@ -31,6 +32,7 @@ import { ItemDetail } from './components/ItemDetail';
 import { NpcGuildPanel } from './components/NpcGuildPanel';
 import { NpcPortrait } from './components/NpcPortrait';
 import { QuestPanel } from './components/QuestPanel';
+import { RankingModal } from './components/RankingModal';
 import { RelicPanel } from './components/RelicPanel';
 import { ShopPanel } from './components/ShopPanel';
 import { TownMap } from './components/TownMap';
@@ -56,6 +58,7 @@ export function App() {
   // On wide screens CSS keeps both visible.
   const [menuOpen, setMenuOpen] = useState(false);
   const [eventOpen, setEventOpen] = useState(false);
+  const [rankingOpen, setRankingOpen] = useState(false);
   const openTab = (id: TabId) => {
     setMenuOpen(id !== activeTab || !menuOpen);
     setActiveTab(id);
@@ -133,6 +136,9 @@ export function App() {
         </div>
 
         <div className="header-actions">
+          <button className="icon-btn" onClick={() => setRankingOpen(true)} aria-label="영주 랭킹">
+            <Trophy size={16} color="#facc15" /> <span className="wide-only">랭킹</span>
+          </button>
           <button className="icon-btn" onClick={() => actions.toggle('muted')} aria-label={state.muted ? '효과음 켜기' : '효과음 끄기'}>
             {state.muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
           </button>
@@ -266,14 +272,28 @@ export function App() {
                     </button>
                   </div>
                   <div className="hustle-row">
-                    <button className={`auto-toggle ${state.autoSkill ? 'active' : ''}`} aria-pressed={state.autoSkill} onClick={() => actions.toggle('autoSkill')}>
-                      <Zap size={15} /> 자동 스킬 <span className="wide-only">{state.autoSkill ? '켜짐' : '꺼짐'}</span>
+                    <button
+                      className={`auto-toggle ${state.shop.monthlyPass && state.autoSkill ? 'active' : ''}`}
+                      aria-pressed={state.shop.monthlyPass && state.autoSkill}
+                      onClick={() => {
+                        if (!state.shop.monthlyPass) {
+                          actions.toggle('autoSkill');
+                          setActiveTab('shop');
+                          setMenuOpen(true);
+                          return;
+                        }
+                        actions.toggle('autoSkill');
+                      }}
+                      title={state.shop.monthlyPass ? '자동 스킬 켜기/끄기' : '영주 편의 정액권 보유 시 해금'}
+                    >
+                      {state.shop.monthlyPass ? <Zap size={15} /> : <Lock size={14} />}
+                      자동 스킬{' '}
+                      <span className="wide-only">
+                        {!state.shop.monthlyPass ? '(정액권)' : state.autoSkill ? '켜짐' : '꺼짐'}
+                      </span>
                     </button>
                     <button className={`auto-toggle ${state.autoAdvance ? 'active' : ''}`} aria-pressed={state.autoAdvance} onClick={() => actions.toggle('autoAdvance')}>
                       <Compass size={15} /> 자동 진행 <span className="wide-only">{state.autoAdvance ? '켜짐' : '꺼짐'}</span>
-                    </button>
-                    <button className={`auto-toggle ${state.battleSpeed === 2 ? 'active' : ''}`} aria-pressed={state.battleSpeed === 2} onClick={actions.toggleSpeed}>
-                      <FastForward size={15} /> {state.battleSpeed}x 배속
                     </button>
                   </div>
                 </div>
@@ -332,7 +352,13 @@ export function App() {
               {activeTab === 'hero' && <HeroPanel state={state} stats={stats} actions={actions} />}
               {activeTab === 'gear' && <GearPanel state={state} actions={actions} />}
               {activeTab === 'npcs' && (
-                <NpcGuildPanel state={state} onRecruitNpc={actions.recruitNpc} onUpgradeNpc={actions.upgradeNpc} onToggleParty={actions.toggleParty} />
+                <NpcGuildPanel
+                  state={state}
+                  onRecruitNpc={actions.recruitNpc}
+                  onUpgradeNpc={actions.upgradeNpc}
+                  onToggleParty={actions.toggleParty}
+                  onAutoAssign={actions.autoAssignNpcs}
+                />
               )}
               {activeTab === 'adventure' && <AdventurePanel state={state} actions={actions} />}
               {activeTab === 'relics' && <RelicPanel state={state} actions={actions} />}
@@ -402,6 +428,15 @@ export function App() {
           </div>
         )}
       </div>
+
+      {rankingOpen && (
+        <RankingModal
+          state={state}
+          stats={stats}
+          onSetNickname={actions.setNickname}
+          onClose={() => setRankingOpen(false)}
+        />
+      )}
 
       {offline && (
         <div className="modal-backdrop">

@@ -114,6 +114,10 @@ export function computeDerivedStats(
   for (const key of Object.keys(HERO_STATS) as HeroStat[]) addBonus(HERO_STATS[key].bonus, state.heroStats[key]);
   for (const key of Object.keys(RELICS) as RelicId[]) addBonus(RELICS[key].bonus, state.relics[key]);
   if (state.shop?.adFree) pct.globalRentPct += 15;
+  if (state.shop?.monthlyPass) {
+    pct.globalRentPct += 10;
+    pct.xpPct += 15;
+  }
   if (state.shop?.starterPack) pct.atkPct += 20;
   const heroClass = state.heroClass ? CLASSES[state.heroClass] : null;
   const tierMult = CLASS_TIER_MULT[classTier(state.heroLevel)];

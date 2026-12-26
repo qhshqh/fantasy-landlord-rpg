@@ -562,6 +562,8 @@ body,
   font-weight: 700;
   padding: 2px 7px;
   border-radius: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .badge-match {
@@ -1111,6 +1113,8 @@ select:focus-visible {
   font-size: 0.68rem;
   color: var(--text-muted);
 }
+.town-top-actions { position: absolute; right: 10px; top: 10px; z-index: 6; display: flex; gap: 6px; }
+.town-auto-btn { padding: 7px 12px; font-size: 0.8rem; }
 .town-zoom { position: absolute; left: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 6px; z-index: 6; }
 .town-zoom .icon-btn { background: rgba(12, 14, 22, 0.85); }
 .town-sheet {

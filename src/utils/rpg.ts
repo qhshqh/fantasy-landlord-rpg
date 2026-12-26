@@ -412,9 +412,11 @@ export function migrateSave(raw: Partial<SaveState>): SaveState {
     bounties: Array.isArray(raw.bounties) ? raw.bounties.filter((b) => BOUNTIES.some((t) => t.goal === b?.goal)) : [],
     inventory: Array.isArray(raw.inventory) ? raw.inventory.filter(isItem) : [],
     equipped: Object.fromEntries(Object.entries(raw.equipped ?? {}).filter(([, i]) => isItem(i))),
-    battleSpeed: raw.battleSpeed === 2 ? 2 : 1,
+    nickname: typeof raw.nickname === 'string' && raw.nickname.trim() ? raw.nickname.trim().slice(0, 14) : init.nickname,
     shop: {
       adFree: Boolean(raw.shop?.adFree),
+      monthlyPass: Boolean(raw.shop?.monthlyPass),
+      lastMonthlyGemDay: typeof raw.shop?.lastMonthlyGemDay === 'string' ? raw.shop.lastMonthlyGemDay : '',
       starterPack: Boolean(raw.shop?.starterPack),
       growthPass: Boolean(raw.shop?.growthPass),
       growthClaimed: Array.isArray(raw.shop?.growthClaimed) ? raw.shop.growthClaimed : [],

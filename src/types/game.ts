@@ -253,10 +253,12 @@ export interface NpcState {
 }
 
 export type AdBoostKind = 'goldRush' | 'frenzy' | 'freeGems';
-export type BmPackId = 'adFree' | 'starterPack' | 'growthPass';
+export type BmPackId = 'adFree' | 'monthlyPass' | 'starterPack' | 'growthPass';
 
 export interface ShopState {
   adFree: boolean;
+  monthlyPass: boolean;
+  lastMonthlyGemDay: string; // YYYY-MM-DD
   starterPack: boolean;
   growthPass: boolean;
   growthClaimed: number[];
@@ -264,6 +266,7 @@ export interface ShopState {
 }
 
 export interface SaveState {
+  nickname: string;
   gold: number;
   totalGoldEarned: number;
   gems: number;
@@ -275,7 +278,6 @@ export interface SaveState {
   npcs: Record<string, NpcState>;
   equipment: Record<EquipSlot, number>;
   autoSkill: boolean;
-  battleSpeed: 1 | 2;
   muted: boolean;
   clicks: number;
   monstersKilled: number;

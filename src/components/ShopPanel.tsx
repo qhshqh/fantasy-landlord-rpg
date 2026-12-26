@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Clock, Crown, Flame, Gem, PlayCircle, Sparkles, Users } from 'lucide-react';
+import { Check, Clock, Crown, Flame, Gem, PlayCircle, Sparkles, Users, Zap } from 'lucide-react';
 import { ZONES } from '../data/gameData';
 import { CHEST_GEMS } from '../data/rpgData';
 import type { AdBoostKind, DerivedStats, SaveState } from '../types/game';
@@ -128,8 +128,38 @@ export const ShopPanel: React.FC<Props> = ({ state, stats, actions }) => {
 
       {/* 3. BM Packages (Prototype / Test Mode) */}
       <div className="section-title">
-        <span>프리미엄 패키지</span>
+        <span>프리미엄 패키지 & 정액권</span>
         <span className="muted-sm">프로토타입 테스트</span>
+      </div>
+
+      <div
+        className="card row-between"
+        style={{ borderColor: state.shop.monthlyPass ? 'rgba(52,211,153,0.55)' : 'var(--gold)' }}
+      >
+        <div>
+          <b style={{ color: '#6ee7b7' }}>
+            <Zap size={14} style={{ verticalAlign: -2, marginRight: 4 }} />
+            영주 편의 정액권 (30일)
+          </b>
+          <div className="muted-sm">
+            <b>자동 스킬 해금</b> · 즉시 보석 +120 · 매일 보석 +30 · 월세 +10% · 경험치 +15%
+          </div>
+        </div>
+        {state.shop.monthlyPass ? (
+          state.shop.lastMonthlyGemDay === new Date().toISOString().slice(0, 10) ? (
+            <span className="badge badge-match">
+              <Check size={12} /> 구독 중
+            </span>
+          ) : (
+            <button className="btn-gold" onClick={actions.claimMonthlyGems}>
+              일일 보석 +30
+            </button>
+          )
+        ) : (
+          <button className="btn-gold" onClick={() => actions.buyBmPack('monthlyPass')}>
+            ₩5,900/월
+          </button>
+        )}
       </div>
 
       <div className="card row-between" style={{ borderColor: state.shop.adFree ? 'rgba(52,211,153,0.5)' : 'var(--border-gold)' }}>
