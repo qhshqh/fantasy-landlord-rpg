@@ -5,6 +5,7 @@ import {
   CODEX_STEPS,
   HERO_STATS,
   LEGENDS,
+  NPC_MAX_LEVEL,
   RELICS,
 } from '../data/rpgData';
 import type {
@@ -13,6 +14,7 @@ import type {
   EquipSlot,
   HeroStat,
   NpcBonus,
+  NpcDef,
   RelicId,
   SaveState,
 } from '../types/game';
@@ -65,6 +67,14 @@ export function getNpcUpgradeCost(baseRecruitCost: number, level: number): numbe
   return Math.floor(baseRecruitCost * 0.75 * Math.pow(1.45, level - 1));
 }
 
+const NPC_LEVEL_GROWTH = 0.25; // every level adds this share of the level 1 bonus
+const npcLevelMult = (level: number) => 1 + (level - 1) * NPC_LEVEL_GROWTH;
+export const getNpcMaxLevel = (npc: NpcDef): number => NPC_MAX_LEVEL[npc.rarity];
+
+/** The guild member's bonus line with the numbers it has grown to at this level. */
+export const npcBonusText = (npc: NpcDef, level: number): string =>
+  npc.bonusDesc.replace(/[\d.]+/g, (n) => String(Math.round(Number(n) * npcLevelMult(level) * 10) / 10));
+
 export function computeDerivedStats(
   state: SaveState,
   buffs: { blessing: boolean; goldRush: boolean; frenzy: boolean }
@@ -97,8 +107,7 @@ export function computeDerivedStats(
   };
 
   let flatAtk = 10 + (state.heroLevel - 1) * 2 + forge.weapon * 9 + Math.floor(Math.pow(forge.weapon, 1.35) * 2.5);
-  let flatHp = 110 + (state.heroLevel - 1) * 12 + forge.armor * 42 + Math.floor(Math.pow(forge.armor, 1.3) * 10);
-  let def = 2 + forge.armor * 4 + forge.helm * 3;
+  let flatHp = 110 + (state.heroLevel - 1) * 12 + forge.armor * 50 + forge.helm * 20 + Math.floor(Math.pow(forge.armor, 1.3) * 10);
   let allStatPct = 0;
 
   // Worn items
@@ -106,7 +115,6 @@ export function computeDerivedStats(
     const mult = 1 + forge[slot] * FORGE_ITEM_BONUS;
     flatAtk += item.atk * mult;
     flatHp += item.hp * mult;
-    def += item.def * mult;
     for (const a of item.affixes) addBonus({ [a.stat]: a.value });
   }
 
@@ -134,7 +142,7 @@ export function computeDerivedStats(
     addBonus(rest, lv);
   }
 
-  // NPC bonuses (active when recruited; 1.5x when assigned to preferred building; +25% per NPC level)
+  // NPC bonuses (active when recruited; 1.5x when assigned to preferred building; grows with NPC level)
   const buildingRentBonusPct: Record<BuildingId, number> = {
     shanty: 0,
     tavern: 0,
@@ -150,7 +158,7 @@ export function computeDerivedStats(
     if (!st || !st.recruited) continue;
     // Unassigned NPCs still give 50% passive, assigned give 100%, preferred building gives 150%!
     const assignMult = st.assignedBuilding === npc.preferredBuilding ? 1.5 : st.assignedBuilding ? 1.0 : 0.5;
-    const mult = assignMult * (1 + (st.level - 1) * 0.25);
+    const mult = assignMult * npcLevelMult(st.level);
     const { rentPct = 0, ...rest } = npc.bonus;
     if (st.assignedBuilding) buildingRentBonusPct[st.assignedBuilding] += rentPct * mult;
     addBonus(rest, mult);
@@ -214,10 +222,6 @@ export function computeDerivedStats(
   const finalCritRate = Math.min(90, pct.critRate);
   const atkSpeed = Math.min(3.5, 1.05 * (1 + pct.atkSpeedPct / 100));
   const goldGainMult = (1 + pct.goldGainPct / 100) * (buffs.goldRush ? 2 : 1);
-  const clickGold = Math.max(
-    4,
-    Math.floor((4 + state.equipment.cloak * 7 + totalRentPerSec * 0.45) * goldGainMult)
-  );
 
   // Determine rank index
   let rankIndex = 0;
@@ -231,7 +235,6 @@ export function computeDerivedStats(
   return {
     maxHp,
     atk,
-    def: Math.floor(def * totalStatMult),
     hpRegen: pct.hpRegen,
     critRate: finalCritRate,
     critDmg: pct.critDmg,
@@ -239,7 +242,6 @@ export function computeDerivedStats(
     skillDmgMult: 1 + pct.skillDmgPct / 100,
     goldGainMult,
     bossDmgMult: 1 + pct.bossDmgPct / 100,
-    clickGold,
     totalRentPerSec,
     buildingRents,
     buildingSynergies,
@@ -247,7 +249,6 @@ export function computeDerivedStats(
     xpMult: 1 + pct.xpPct / 100,
     dropMult: 1 + pct.dropPct / 100,
     cooldownMult: (1 - (state.relics.hourglass ?? 0) * 0.01) * (1 - (heroClass?.cooldownPct ?? 0) / 100),
-    damageTakenMult: 1 - (heroClass?.damageTakenPct ?? 0) / 100,
     powers: (Object.keys(LEGENDS) as EquipSlot[])
       .filter((slot) => state.equipped[slot]?.rarity === 'legendary')
       .map((slot) => LEGENDS[slot].power),

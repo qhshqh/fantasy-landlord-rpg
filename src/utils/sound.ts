@@ -85,11 +85,6 @@ class SoundManager {
     [880, 1175, 1760].forEach((n, i) => this.playTone(n, n * 1.05, 0.16, 'triangle', 0.07, i * 0.06));
   }
 
-  guard() {
-    this.playTone(1400, 500, 0.12, 'square', 0.05);
-    this.playTone(300, 180, 0.12, 'triangle', 0.08);
-  }
-
   bossVictory() {
     const notes = [523, 659, 784, 1046];
     notes.forEach((n, i) => {

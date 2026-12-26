@@ -90,7 +90,7 @@ export interface NpcBonus {
   critDmg?: number;       // +X% crit damage
   skillDmgPct?: number;   // +X% skill damage
   atkSpeedPct?: number;   // +X% attack speed
-  goldGainPct?: number;   // +X% monster & click gold
+  goldGainPct?: number;   // +X% monster gold
   bossDmgPct?: number;    // +X% boss damage
   xpPct?: number;         // +X% experience
   dropPct?: number;       // +X% item drop chance
@@ -104,7 +104,6 @@ export interface Item {
   power: number; // 0-based world index (difficulty * 6 + zone) it dropped from
   atk: number;
   hp: number;
-  def: number;
   affixes: { stat: keyof NpcBonus; value: number }[];
 }
 
@@ -114,7 +113,6 @@ export interface ClassDef {
   desc: string;
   bonus: NpcBonus;
   cooldownPct: number;
-  damageTakenPct: number;
   ultName: string;
   ultDesc: string;
   color: string;
@@ -125,7 +123,6 @@ export type Goal =
   | 'elites'
   | 'bosses'
   | 'skills'
-  | 'clicks'
   | 'items'
   | 'goldEarned'
   | 'heroLevel'
@@ -310,7 +307,6 @@ export interface SaveState {
   equipment: Record<EquipSlot, number>;
   autoSkill: boolean;
   muted: boolean;
-  clicks: number;
   monstersKilled: number;
   // Hero growth
   heroLevel: number;
@@ -345,7 +341,6 @@ export interface SaveState {
 export interface DerivedStats {
   maxHp: number;
   atk: number;
-  def: number;
   hpRegen: number;
   critRate: number;
   critDmg: number;
@@ -353,7 +348,6 @@ export interface DerivedStats {
   skillDmgMult: number;
   goldGainMult: number;
   bossDmgMult: number;
-  clickGold: number;
   totalRentPerSec: number;
   buildingRents: Record<BuildingId, number>;
   buildingSynergies: Record<BuildingId, { uniqueRaces: number; raceBonusPct: number; matchCount: number }>;
@@ -361,7 +355,6 @@ export interface DerivedStats {
   xpMult: number;
   dropMult: number;
   cooldownMult: number;
-  damageTakenMult: number;
   powers: LegendPower[];
 }
 
@@ -390,7 +383,6 @@ export interface VfxEffect {
     | 'loot' // item drops; color = rarity color
     | 'levelup' // pillar of light on the hero
     | 'thunder' // lightning bolt on the enemy
-    | 'guard' // hero blocks a hit
     | 'ult_knight'
     | 'ult_berserker'
     | 'ult_mage'
@@ -424,8 +416,6 @@ export interface BattleSnapshot {
   enemyEnraged: boolean; // boss below 50% HP
   enemyBurning: boolean;
   enemySpawnAnim: number; // 1 right after spawn -> 0
-  guardActive: boolean;
-  shieldActive: boolean; // knight ultimate
   frenzyActive: boolean;
   heroClass: ClassId | null;
   heroTier: number; // class tier 0..2

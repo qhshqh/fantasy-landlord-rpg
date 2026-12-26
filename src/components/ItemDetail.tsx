@@ -27,7 +27,6 @@ export const ItemDetail: React.FC<{ item: Item; compare?: Item; heroClass: Class
         <div className="affix-list">
           {item.atk > 0 && <span>공격력 {formatNum(item.atk)}</span>}
           {item.hp > 0 && <span>HP {formatNum(item.hp)}</span>}
-          {item.def > 0 && <span>방어력 {formatNum(item.def)}</span>}
           {item.affixes.map((a) => (
             <span key={a.stat} className="affix">
               {AFFIXES.find((d) => d.stat === a.stat)?.name} +{a.value}%

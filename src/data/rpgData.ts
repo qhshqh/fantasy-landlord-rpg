@@ -43,12 +43,11 @@ export const CLASSES: Record<ClassId, ClassDef> = {
   knight: {
     id: 'knight',
     tierNames: ['기사', '성기사', '왕국의 수호신'],
-    desc: '최대 HP +25%, HP 회복 +10, 받는 피해 -15%',
-    bonus: { hpPct: 25, hpRegen: 10 },
+    desc: '최대 HP +40%, HP 회복 +10',
+    bonus: { hpPct: 40, hpRegen: 10 },
     cooldownPct: 0,
-    damageTakenPct: 15,
-    ultName: '성역의 방패',
-    ultDesc: '공격력 450% 피해, HP 30% 회복, 5초간 무적',
+    ultName: '성검 강림',
+    ultDesc: '공격력 750% 피해 + HP 30% 회복',
     color: '#60a5fa',
   },
   berserker: {
@@ -57,7 +56,6 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     desc: '공격력 +20%, 치명타 피해 +30%',
     bonus: { atkPct: 20, critDmg: 30 },
     cooldownPct: 0,
-    damageTakenPct: 0,
     ultName: '피의 난무',
     ultDesc: '공격력 170% 피해를 6번 연속으로',
     color: '#ef4444',
@@ -68,7 +66,6 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     desc: '스킬 피해 +35%, 재사용 대기시간 -8%',
     bonus: { skillDmgPct: 35 },
     cooldownPct: 8,
-    damageTakenPct: 0,
     ultName: '아케인 폭풍',
     ultDesc: '공격력 900% 마법 피해 + 화상',
     color: '#a855f7',
@@ -79,7 +76,6 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     desc: '골드 +30%, 공격속도 +12%, 장비 드롭 +20%',
     bonus: { goldGainPct: 30, atkSpeedPct: 12, dropPct: 20 },
     cooldownPct: 0,
-    damageTakenPct: 0,
     ultName: '황금 암살',
     ultDesc: '반드시 치명타로 공격력 450% 피해 + 적이 가진 골드 3배 강탈',
     color: '#facc15',
@@ -175,6 +171,8 @@ export const ELITES: Record<ElitePrefix, { name: string; color: string; hp: numb
 
 export const RARITY_ORDER: Rarity[] = ['common', 'rare', 'epic', 'legendary'];
 export const RARITY_MULT: Record<Rarity, number> = { common: 1, rare: 1.35, epic: 1.8, legendary: 2.5 };
+/** Rarer guild members can be trained further. */
+export const NPC_MAX_LEVEL: Record<Rarity, number> = { common: 30, rare: 40, epic: 50, legendary: 60 };
 export const RARITY_AFFIXES: Record<Rarity, number> = { common: 1, rare: 2, epic: 3, legendary: 4 };
 export const DROP_WEIGHTS: Record<'normal' | 'elite' | 'boss' | 'chest', Record<Rarity, number>> = {
   normal: { common: 64, rare: 28, epic: 7, legendary: 1 },
@@ -184,13 +182,13 @@ export const DROP_WEIGHTS: Record<'normal' | 'elite' | 'boss' | 'chest', Record<
 };
 
 // Share of each main stat a slot carries.
-export const SLOT_MAIN: Record<EquipSlot, { atk: number; hp: number; def: number }> = {
-  weapon: { atk: 1, hp: 0, def: 0 },
-  armor: { atk: 0, hp: 1, def: 1 },
-  helm: { atk: 0, hp: 0.5, def: 0.5 },
-  boots: { atk: 0.1, hp: 0.3, def: 0.4 },
-  ring: { atk: 0.4, hp: 0, def: 0 },
-  cloak: { atk: 0.1, hp: 0.4, def: 0.2 },
+export const SLOT_MAIN: Record<EquipSlot, { atk: number; hp: number }> = {
+  weapon: { atk: 1, hp: 0 },
+  armor: { atk: 0, hp: 1 },
+  helm: { atk: 0, hp: 0.5 },
+  boots: { atk: 0.1, hp: 0.3 },
+  ring: { atk: 0.4, hp: 0 },
+  cloak: { atk: 0.1, hp: 0.4 },
 };
 
 export const ITEM_MATERIALS = ['뒷골목', '고블린', '요정', '흑요석', '심연', '용황'];
@@ -285,5 +283,4 @@ export const ACHIEVEMENTS: { id: Goal; name: string; unit: string; tiers: number
   { id: 'recruited', name: '만인의 건물주', unit: '명 영입', tiers: [3, 6, 9, 12] },
   { id: 'forgeLevels', name: '전설의 대장장이', unit: '장비 강화 합계', tiers: [10, 50, 120, 250] },
   { id: 'skills', name: '전장의 지배자', unit: '스킬 사용', tiers: [100, 1000, 5000] },
-  { id: 'clicks', name: '성실한 수금원', unit: '번 수금', tiers: [100, 1000, 5000] },
 ];

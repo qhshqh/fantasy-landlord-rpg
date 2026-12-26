@@ -48,7 +48,9 @@ import {
   getBuildingCost,
   getBuildingUnlockedSlots,
   getEquipCost,
+  getNpcMaxLevel,
   getNpcUpgradeCost,
+  npcBonusText,
 } from './utils/format';
 import {
   addGold,
@@ -90,19 +92,17 @@ const HEAVY_EVERY = 4; // every 4th boss attack is a heavy one
 const HEAVY_CHARGE_SEC = 1.5;
 const HEAVY_MULT = 1.85;
 const ENRAGE_MULT = 1.4;
-const MIN_DAMAGE_SHARE = 0.1; // defence never blocks more than 90%
-const GUARD_SEC = 1.2;
-const GUARD_COOLDOWN = 4;
-const GUARD_TAKEN = 0.2;
-const COUNTER_MULT = 3;
 const PHOENIX_COOLDOWN = 60;
 const ALLY_ATTACK_SEC = 1.6;
 const BOSS_RETRY_KILLS = 15;
 const BOSS_FIRST_GEMS = 10;
 const ELITE_GEM_CHANCE = 0.3;
 const LOOT_TOAST_MS = 6000;
+const EVENT_FIRST_SEC = 300;
+const EVENT_GAP_SEC = 480; // visitors come every 8-12 minutes
+const EVENT_GAP_RANDOM_SEC = 240;
 
-type Timers = { blessing: number; goldRush: number; frenzy: number; shield: number };
+type Timers = { blessing: number; goldRush: number; frenzy: number };
 type Cooldowns = Record<SkillId, number>;
 
 const zeroCooldowns = (): Cooldowns => ({
@@ -133,7 +133,7 @@ export function useGame() {
   const [state, setState] = useState<SaveState>(initial.state);
   const [offline, setOffline] = useState<OfflineReward | null>(initial.offline);
   const [cooldowns, setCooldowns] = useState<Cooldowns>(zeroCooldowns);
-  const [buffTimers, setBuffTimers] = useState<Timers>({ blessing: 0, goldRush: 0, frenzy: 0, shield: 0 });
+  const [buffTimers, setBuffTimers] = useState<Timers>({ blessing: 0, goldRush: 0, frenzy: 0 });
   const [logs, setLogs] = useState<string[]>(['여정을 시작합니다! 퀘스트 탭을 보면 다음 할 일을 알 수 있어요.']);
   const [activeEvent, setActiveEvent] = useState<FantasyEventDef | null>(null);
   const [loot, setLoot] = useState<Item | null>(null);
@@ -170,7 +170,6 @@ export function useGame() {
     enemyWeak: firstEnemy.def.weak,
     enemyKey: firstEnemy.def.name,
     charging: false,
-    guardCd: 0,
     stageKills: 0,
   }));
 
@@ -196,8 +195,6 @@ export function useGame() {
     enemyEnraged: false,
     enemyBurning: false,
     enemySpawnAnim: 1,
-    guardActive: false,
-    shieldActive: false,
     frenzyActive: false,
     heroClass: state.heroClass,
     heroTier: classTier(state.heroLevel),
@@ -217,13 +214,10 @@ export function useGame() {
     atkTimer: 0,
     enemyTimer: 0,
     allyTimer: 0,
-    eventTimer: 40,
+    eventTimer: EVENT_FIRST_SEC,
     stageKills: 0,
     bossRetry: 0,
-    guard: 0,
-    guardCd: 0,
     phoenixCd: 0,
-    autoGuard: false,
     pendingHits: [] as { delay: number; damage: number }[],
   });
 
@@ -441,7 +435,7 @@ export function useGame() {
       if (id === 'golden_slash') {
         sfx.skill('slash');
         spawnVfx('slash', 458, 242, '#facc15', 0.42);
-        stealGold(Math.max(5, Math.floor((st.clickGold * 2.5 + enemyRef.current.gold * 0.4) * st.goldGainMult)));
+        stealGold(Math.max(1, Math.floor(enemyRef.current.gold * 0.5 * st.goldGainMult)));
         hitEnemy(power * 2.8, { skill: id, label: '황금일격 ' });
       } else if (id === 'crimson_meteor') {
         sfx.skill('meteor');
@@ -460,16 +454,14 @@ export function useGame() {
         snapshotRef.current.allyNpcs.forEach((a) => {
           a.attackAnim = 1;
         });
-        hitEnemy(power * (2.2 + goalValue(s, 'recruited') * 0.95), { skill: id, label: '종족협공 ' });
+        hitEnemy(power * (2.2 + goalValue(s, 'recruited') * 0.95), { skill: id, label: '길드협공 ' });
       } else if (s.heroClass) {
-        sfx.skill(s.heroClass === 'mage' ? 'meteor' : s.heroClass === 'knight' ? 'blessing' : 'slash');
-        spawnVfx(`ult_${s.heroClass}`, s.heroClass === 'knight' ? HERO_X : ENEMY_X, 245, CLASSES[s.heroClass].color, 0.95);
+        sfx.skill(s.heroClass === 'mage' ? 'meteor' : 'slash');
+        spawnVfx(`ult_${s.heroClass}`, ENEMY_X, 245, CLASSES[s.heroClass].color, 0.95);
         snapshotRef.current.shake = 1;
         if (s.heroClass === 'knight') {
           healHero(Math.floor(st.maxHp * 0.3));
-          buffsRef.current = { ...buffsRef.current, shield: 5 };
-          setBuffTimers(buffsRef.current);
-          hitEnemy(power * 4.5, { skill: id, label: '성역 ' });
+          hitEnemy(power * 7.5, { skill: id, label: '성검 ' });
         } else if (s.heroClass === 'berserker') {
           for (let i = 0; i < 6; i++) battle.current.pendingHits.push({ delay: i * 0.13, damage: power * 1.7 });
         } else if (s.heroClass === 'mage') {
@@ -483,13 +475,6 @@ export function useGame() {
     },
     [healHero, hitEnemy, spawnText, spawnVfx, update]
   );
-
-  const guard = useCallback(() => {
-    const b = battle.current;
-    if (b.guardCd > 0) return;
-    b.guard = GUARD_SEC;
-    b.guardCd = GUARD_COOLDOWN;
-  }, []);
 
   const heroFalls = useCallback(() => {
     const snap = snapshotRef.current;
@@ -519,37 +504,22 @@ export function useGame() {
       const snap = snapshotRef.current;
       const st = statsRef.current;
       const foe = enemyRef.current;
-      const b = battle.current;
       foe.attacks++;
       snap.enemyAttackAnim = 1;
-      if (buffsRef.current.shield > 0) {
-        spawnVfx('guard', HERO_X + 24, 240, '#fde047', 0.4);
-        spawnText(HERO_X, 212, '무적!', '#fde047', 16);
-        return;
-      }
-      const raw = foe.atk * (heavy ? HEAVY_MULT : 1) * (foe.enraged ? ENRAGE_MULT : 1);
-      const guarded = b.guard > 0;
-      const taken = Math.max(
-        1,
-        Math.floor(Math.max(raw * MIN_DAMAGE_SHARE, raw - st.def * 0.45) * st.damageTakenMult * (guarded ? GUARD_TAKEN : 1))
-      );
+      const taken = Math.max(1, Math.floor(foe.atk * (heavy ? HEAVY_MULT : 1) * (foe.enraged ? ENRAGE_MULT : 1)));
       snap.heroHp = Math.max(0, snap.heroHp - taken);
-      snap.heroHurtAnim = guarded ? 0.2 : 1;
-      if (heavy) snap.shake = guarded ? 0.4 : 1;
+      snap.heroHurtAnim = 1;
+      if (heavy) snap.shake = 1;
       spawnText(HERO_X, 212, `${heavy ? '강공격! ' : ''}-${formatNum(taken)}`, '#fb7185', heavy ? 20 : 14);
       if (snap.heroHp <= 0) {
         heroFalls();
         return;
       }
-      if (guarded) {
-        sfx.guard();
-        spawnVfx('guard', HERO_X + 24, 240, '#93c5fd', 0.4);
-        if (heavy) hitEnemy(st.atk * COUNTER_MULT, { label: '반격! ', color: '#93c5fd' });
-      } else if (st.powers.includes('thorns')) {
+      if (st.powers.includes('thorns')) {
         hitEnemy(st.atk * 1.2, { label: '가시 ', color: '#a3e635' });
       }
     },
-    [heroFalls, hitEnemy, spawnText, spawnVfx]
+    [heroFalls, hitEnemy, spawnText]
   );
 
   useEffect(() => {
@@ -677,7 +647,6 @@ export function useGame() {
     };
 
     const syncSnapshot = (dt: number) => {
-      const b = battle.current;
       const snap = snapshotRef.current;
       const s = stateRef.current;
       const st = statsRef.current;
@@ -722,8 +691,6 @@ export function useGame() {
         heroClass: s.heroClass,
         heroTier: classTier(s.heroLevel),
         gear: gearLook(s.equipped),
-        guardActive: b.guard > 0,
-        shieldActive: buffsRef.current.shield > 0,
         blessingActive: buffsRef.current.blessing > 0,
         frenzyActive: buffsRef.current.frenzy > 0,
         goldRushActive: buffsRef.current.goldRush > 0,
@@ -753,7 +720,6 @@ export function useGame() {
         enemyWeak: foe.def.weak,
         enemyKey: foe.def.name,
         charging: foe.charge > 0,
-        guardCd: b.guardCd,
         stageKills: b.stageKills,
       });
     };
@@ -768,8 +734,6 @@ export function useGame() {
 
       // Browsers slow timers in hidden tabs, so rent uses real time while the fight uses capped time.
       rentGold += st.totalRentPerSec * elapsed;
-      b.guard = Math.max(0, b.guard - dt);
-      b.guardCd = Math.max(0, b.guardCd - dt);
       b.phoenixCd = Math.max(0, b.phoenixCd - dt);
       healHero(st.hpRegen * dt, false);
       tickHero(dt);
@@ -789,12 +753,13 @@ export function useGame() {
 
       b.eventTimer -= dt;
       if (b.eventTimer <= 0) {
-        b.eventTimer = 60 + Math.random() * 30;
-        setActiveEvent(FANTASY_EVENTS[Math.floor(Math.random() * FANTASY_EVENTS.length)]);
+        b.eventTimer = EVENT_GAP_SEC + Math.random() * EVENT_GAP_RANDOM_SEC;
+        const visitor = FANTASY_EVENTS[Math.floor(Math.random() * FANTASY_EVENTS.length)];
+        setActiveEvent((cur) => cur ?? visitor);
       }
     }, 50);
     return () => clearInterval(interval);
-  }, [castSkill, enemyStrikes, guard, healHero, hitEnemy, onEnemyDefeated, spawnText, spawnVfx, update]);
+  }, [castSkill, enemyStrikes, healHero, hitEnemy, onEnemyDefeated, spawnText, spawnVfx, update]);
 
   /** Spends a currency if there is enough of it, then applies the change. */
   const buy = (currency: 'gold' | 'gems', cost: number, fn: (s: SaveState) => SaveState): boolean => {
@@ -806,7 +771,6 @@ export function useGame() {
 
   const actions = {
     castSkill,
-    guard,
     closeLoot: () => setLoot(null),
     closeOffline: () => setOffline(null),
     claimOfflineDouble() {
@@ -948,87 +912,6 @@ export function useGame() {
       pushLog(`🏰 [${bName}] 길드원 ${added}명 자동 배치 완료! (천직 ${prefAdded}명 · 기존 천직 길드원 유지)`);
     },
 
-    autoAssignNpcs() {
-      const s = stateRef.current;
-      const owned = BUILDINGS.filter((b) => s.buildings[b.id].level > 0).sort((a, b) => b.baseRent - a.baseRent);
-      const recruited = NPCS.filter((n) => s.npcs[n.id]?.recruited).sort(
-        (a, b) => s.npcs[b.id].level * b.recruitCost - s.npcs[a.id].level * a.recruitCost
-      );
-      if (owned.length === 0 || recruited.length === 0) {
-        pushLog('💡 자동 배치할 건물 또는 영입된 길드원이 없습니다.');
-        return;
-      }
-
-      const nextBuildings = { ...s.buildings };
-      const nextNpcs = { ...s.npcs };
-      const slotsLeft = new Map<BuildingId, number>();
-      const racesIn = new Map<BuildingId, Set<string>>();
-      const placed = new Set<string>();
-      let matchCount = 0;
-
-      // Preserve every NPC already sitting in their preferred building (천직 유지!)
-      for (const b of BUILDINGS) {
-        const kept = s.buildings[b.id].assignedNpcIds.filter((id) => {
-          const def = NPCS.find((n) => n.id === id);
-          return def && def.preferredBuilding === b.id && s.npcs[id]?.recruited;
-        });
-        nextBuildings[b.id] = { ...s.buildings[b.id], assignedNpcIds: [...kept] };
-        const maxS = getBuildingUnlockedSlots(b.id, s.buildings[b.id].level);
-        slotsLeft.set(b.id, Math.max(0, maxS - kept.length));
-        const rSet = new Set<string>();
-        for (const id of kept) {
-          placed.add(id);
-          matchCount++;
-          const def = NPCS.find((n) => n.id === id);
-          if (def) rSet.add(def.race);
-        }
-        racesIn.set(b.id, rSet);
-      }
-      for (const n of NPCS) {
-        nextNpcs[n.id] = {
-          ...s.npcs[n.id],
-          assignedBuilding: placed.has(n.id) ? s.npcs[n.id].assignedBuilding : null,
-        };
-      }
-
-      // Pass 1: Place remaining preferred matches
-      for (const n of recruited) {
-        if (placed.has(n.id)) continue;
-        const pref = n.preferredBuilding;
-        if ((slotsLeft.get(pref) ?? 0) > 0) {
-          nextBuildings[pref].assignedNpcIds.push(n.id);
-          nextNpcs[n.id].assignedBuilding = pref;
-          slotsLeft.set(pref, slotsLeft.get(pref)! - 1);
-          racesIn.get(pref)!.add(n.race);
-          placed.add(n.id);
-          matchCount++;
-        }
-      }
-
-      // Pass 2: Remaining NPCs -> maximize multi-race synergy on highest-rent buildings
-      for (const n of recruited) {
-        if (placed.has(n.id)) continue;
-        const candidates = owned.filter((b) => (slotsLeft.get(b.id) ?? 0) > 0);
-        if (candidates.length === 0) break;
-        candidates.sort((a, b) => {
-          const aNewRace = racesIn.get(a.id)!.has(n.race) ? 0 : 1;
-          const bNewRace = racesIn.get(b.id)!.has(n.race) ? 0 : 1;
-          if (aNewRace !== bNewRace) return bNewRace - aNewRace;
-          return b.baseRent * s.buildings[b.id].level - a.baseRent * s.buildings[a.id].level;
-        });
-        const best = candidates[0].id;
-        nextBuildings[best].assignedNpcIds.push(n.id);
-        nextNpcs[n.id].assignedBuilding = best;
-        slotsLeft.set(best, slotsLeft.get(best)! - 1);
-        racesIn.get(best)!.add(n.race);
-        placed.add(n.id);
-      }
-
-      update((cur) => ({ ...cur, buildings: nextBuildings, npcs: nextNpcs }));
-      sfx.bossVictory();
-      pushLog(`✨ 길드원 ${placed.size}명 최적 자동 배치 완료! (천직 매칭 ${matchCount}명 · 기존 천직 유지)`);
-    },
-
     claimAdBoost(kind: AdBoostKind) {
       const now = Date.now();
       const s = stateRef.current;
@@ -1131,7 +1014,9 @@ export function useGame() {
         sfx.bossVictory();
         pushLog(`✨ [다종족 계약 소환] ${pick.name} (${pick.title}) 영입 성공!`);
       } else {
-        const pick = NPCS[Math.floor(Math.random() * NPCS.length)];
+        const growing = NPCS.filter((n) => s.npcs[n.id].level < getNpcMaxLevel(n));
+        if (growing.length === 0) return;
+        const pick = growing[Math.floor(Math.random() * growing.length)];
         buy('gems', COST, (cur) => ({
           ...cur,
           npcs: { ...cur.npcs, [pick.id]: { ...cur.npcs[pick.id], level: cur.npcs[pick.id].level + 1 } },
@@ -1147,15 +1032,6 @@ export function useGame() {
       if (!buy('gems', COST, (cur) => addGold(cur, gain))) return;
       sfx.coin();
       pushLog(`⏳ [황금 시계] 30분치 타운 월세 +${formatNum(gain)}G 즉시 수령!`);
-    },
-
-    beg() {
-      sfx.coin();
-      const lucky = Math.random() < 0.14;
-      const gain = stats.clickGold * (lucky ? 3 : 1);
-      spawnText(190, 225, `${lucky ? '행운! ' : ''}+${formatNum(gain)}G`, '#facc15', lucky ? 19 : 15);
-      spawnVfx('coin', 200, 240, '#facc15', 0.45);
-      update((s) => ({ ...addGold(s, gain), clicks: s.clicks + 1 }));
     },
 
     challengeBoss() {
@@ -1229,10 +1105,12 @@ export function useGame() {
     upgradeNpc(npcId: string) {
       const def = NPCS.find((n) => n.id === npcId)!;
       const lv = stateRef.current.npcs[npcId].level;
-      buy('gold', getNpcUpgradeCost(def.recruitCost, lv), (s) => ({
+      if (lv >= getNpcMaxLevel(def)) return;
+      const done = buy('gold', getNpcUpgradeCost(def.recruitCost, lv), (s) => ({
         ...s,
         npcs: { ...s.npcs, [npcId]: { ...s.npcs[npcId], level: lv + 1 } },
       }));
+      if (done) pushLog(`⬆️ [${def.name}] Lv.${lv + 1} 달성! ${npcBonusText(def, lv + 1)}`);
     },
 
     toggleParty(npcId: string) {
@@ -1368,7 +1246,7 @@ export function useGame() {
       setActiveEvent(null);
       pushLog(`🎉 [${activeEvent.title}] ${c.effectText}`);
       if (c.goldMult) {
-        const bonus = Math.max(50, Math.floor((stats.totalRentPerSec + stats.clickGold) * c.goldMult));
+        const bonus = Math.max(50, Math.floor(stats.totalRentPerSec * c.goldMult));
         update((s) => addGold(s, bonus));
       }
       if (c.gems) update((s) => ({ ...s, gems: s.gems + c.gems! }));

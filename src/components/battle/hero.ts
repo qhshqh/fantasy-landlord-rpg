@@ -37,10 +37,6 @@ export function hero(c: Ctx, s: Scene, t: number, calm: boolean): void {
     c.restore();
   }
   if (shines(s.gear.ring)) ring(c, s.gear.ring, t);
-  if (s.shieldActive || s.guardActive) {
-    glow(c, 14, -60, 84, '#6edfff', 0.5);
-    oval(c, 10, -62, 62, 74, '#6edfff22', '#a5f0ff', 3);
-  }
   c.restore();
 }
 

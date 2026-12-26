@@ -1,7 +1,7 @@
 import { BUILDINGS, createInitialState, EQUIPMENT_META, NPCS, ZONES } from '../src/data/gameData';
 import { RELIC_DRAW_GEMS, RELICS, rollRelic } from '../src/data/rpgData';
 import type { EquipSlot, HeroStat, RelicId, SaveState } from '../src/types/game';
-import { computeDerivedStats, getBuildingCost, getBuildingUnlockedSlots, getEquipCost, getNpcUpgradeCost } from '../src/utils/format';
+import { computeDerivedStats, getBuildingCost, getBuildingUnlockedSlots, getEquipCost, getNpcMaxLevel, getNpcUpgradeCost } from '../src/utils/format';
 import * as rpg from '../src/utils/rpg';
 
 const NO_BUFFS = { blessing: false, goldRush: false, frenzy: false };
@@ -41,6 +41,7 @@ function spend(s: SaveState): SaveState {
           buildings: { ...s.buildings, [n.preferredBuilding]: { ...home, assignedNpcIds: [...home.assignedNpcIds, n.id] } },
         };
       }
+      if (cur.level >= getNpcMaxLevel(n)) continue;
       options.push({
         cost: cur.recruited ? getNpcUpgradeCost(n.recruitCost, cur.level) : n.recruitCost,
         apply: (x) => ({ ...x, npcs: { ...x.npcs, [n.id]: { ...x.npcs[n.id], recruited: true, level: cur.recruited ? cur.level + 1 : 1 } } }),
@@ -92,8 +93,7 @@ export function simulate(maxMinutes: number, targetWorld: number, seed = 7): { m
     const dps =
       stats.atk * crit * (stats.atkSpeed + partyRate + skillRate * stats.skillDmgMult * skillLevel) * (foe.isBoss ? stats.bossDmgMult : 1);
     const fight = Math.max(0.5, foe.maxHp / dps);
-    const hit = Math.max(foe.atk * 0.1, foe.atk - stats.def * 0.45) * stats.damageTakenMult;
-    const taken = hit * foe.speed * (foe.isBoss ? 1.5 : 1) * fight;
+    const taken = foe.atk * foe.speed * (foe.isBoss ? 1.5 : 1) * fight;
     const healed = (stats.hpRegen + (stats.maxHp * 0.45) / 14) * fight;
     t += fight + 0.6;
     s = rpg.addGold(s, stats.totalRentPerSec * (fight + 0.6));

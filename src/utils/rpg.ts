@@ -48,6 +48,7 @@ const HP_RAMP = 2.8;
 const ATK_RAMP = 1.4;
 export const KILLS_PER_STAGE = 8;
 const HP_BASE = 3;
+const ATK_BASE = 0.8;
 const BOSS_HP = 20;
 const ELITE_CHANCE = 0.12;
 const XP_GROWTH = 2.3;
@@ -102,7 +103,7 @@ export function createEnemy(
     name: elite ? `${e.name} ${def.name}` : def.name,
     hp: maxHp,
     maxHp,
-    atk: Math.floor(zone.baseAtk * (isBoss ? 1.85 : 1 + (stage - 1) * 0.14) * e.atk * Math.pow(DIFFICULTY_ATK, difficulty) * Math.pow(ATK_RAMP, power)),
+    atk: Math.floor(zone.baseAtk * ATK_BASE * (isBoss ? 1.85 : 1 + (stage - 1) * 0.14) * e.atk * Math.pow(DIFFICULTY_ATK, difficulty) * Math.pow(ATK_RAMP, power)),
     gold: Math.floor(zone.baseGold * (isBoss ? 5.5 : 1 + (stage - 1) * 0.2) * e.gold * Math.pow(DIFFICULTY_GOLD, difficulty)),
     xp: 6 * Math.pow(XP_GROWTH, power) * (isBoss ? 8 : elite ? 3 : 1 + (stage - 1) * 0.1),
     isBoss,
@@ -185,7 +186,6 @@ export function rollItem(power: number, source: keyof typeof DROP_WEIGHTS | Rari
     name: rarity === 'legendary' ? LEGENDS[slot].name : `${prefix} ${material} ${base}`,
     atk: Math.ceil(5 * Math.pow(2.9, power) * main.atk * roll),
     hp: Math.ceil(45 * Math.pow(2.7, power) * main.hp * roll),
-    def: Math.ceil(1.5 * Math.pow(3, power) * main.def * roll),
     affixes,
   };
 }
@@ -275,7 +275,6 @@ export function goalValue(s: SaveState, goal: Goal): number {
     case 'elites': return s.elitesKilled;
     case 'bosses': return s.bossKills;
     case 'skills': return s.skillsCast;
-    case 'clicks': return s.clicks;
     case 'items': return s.itemsFound;
     case 'goldEarned': return s.totalGoldEarned;
     case 'heroLevel': return s.heroLevel;
@@ -390,7 +389,7 @@ const isItem = (i: unknown): i is Item => {
     typeof it.id === 'string' &&
     it.slot in SLOT_MAIN &&
     RARITY_ORDER.includes(it.rarity) &&
-    [it.power, it.atk, it.hp, it.def].every(Number.isFinite) &&
+    [it.power, it.atk, it.hp].every(Number.isFinite) &&
     Array.isArray(it.affixes)
   );
 };

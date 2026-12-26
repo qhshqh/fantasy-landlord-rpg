@@ -403,30 +403,6 @@ body,
   padding: 0 14px 12px;
 }
 
-.hustle-btn {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 10px 14px;
-  font-family: var(--font-title);
-  font-size: 1.05rem;
-  color: #3b2002;
-  background: linear-gradient(180deg, #ffe795, #f5b52e 55%, #d98a13);
-  border: 1px solid #fff0b8;
-  border-radius: 12px;
-  box-shadow: 0 3px 0 #7d4708, 0 6px 14px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.75);
-  cursor: pointer;
-  transition: transform 0.08s ease, filter 0.14s ease;
-}
-.hustle-btn:hover {
-  filter: brightness(1.08);
-}
-.hustle-btn:active {
-  transform: translateY(2px);
-}
-
 .auto-toggle {
   display: inline-flex;
   align-items: center;
@@ -584,7 +560,7 @@ body,
   border: 1px solid rgba(240, 196, 92, 0.4);
 }
 
-.btn-gold:active:not(:disabled), .btn-outline:active:not(:disabled), .boss-btn:active:not(:disabled), .guard-btn:active:not(:disabled) { transform: translateY(2px); }
+.btn-gold:active:not(:disabled), .btn-outline:active:not(:disabled), .boss-btn:active:not(:disabled) { transform: translateY(2px); }
 
 /* NPC Slots inside Building */
 .npc-slots-row {
@@ -905,25 +881,6 @@ select:focus-visible {
 .skill-btn:disabled { cursor: not-allowed; }
 .skill-btn.weak .skill-art { border-color: #ff9a3d; box-shadow: 0 0 12px rgba(255, 146, 60, 0.75), inset 0 1px 0 rgba(255, 240, 200, 0.5); }
 .hustle-row .auto-toggle { flex: 1; justify-content: center; }
-.guard-btn {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  padding: 10px 12px;
-  font-family: var(--font-title);
-  font-size: 1.05rem;
-  color: #eaf6ff;
-  text-shadow: 0 1px 2px #0b2c55;
-  background: linear-gradient(180deg, #6cb8ff, #2a74d6 55%, #1a53a4);
-  border: 1px solid #b7dcff;
-  border-radius: 12px;
-  box-shadow: 0 3px 0 #0f2f63, 0 6px 14px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.5);
-  cursor: pointer;
-}
-.guard-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.guard-btn.alert:not(:disabled) { color: #fff; background: #dc2626; border-color: #fecaca; }
 .combat-log { height: 96px; max-height: none; }
 
 .toast-stack {
@@ -966,11 +923,9 @@ select:focus-visible {
 .bar-label { gap: 6px; }
 .bar-label span { white-space: nowrap; }
 .bar-label span:first-child { overflow: hidden; text-overflow: ellipsis; }
-.hustle-btn { white-space: nowrap; }
 @media (max-width: 620px) {
   .bar-box { min-width: 0; }
   .bar-label { font-size: 0.66rem; }
-  .hustle-btn, .guard-btn { padding: 11px 6px; font-size: 0.8rem; }
 }
 
 /* Battle / town switch */
@@ -1177,8 +1132,6 @@ select:focus-visible {
   font-size: 0.68rem;
   color: var(--text-muted);
 }
-.town-top-actions { position: absolute; right: 10px; top: 10px; z-index: 6; display: flex; gap: 6px; }
-.town-auto-btn { padding: 7px 12px; font-size: 0.8rem; }
 .town-zoom { position: absolute; left: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 6px; z-index: 6; }
 .town-zoom .icon-btn { background: rgba(12, 14, 22, 0.85); }
 .town-sheet {

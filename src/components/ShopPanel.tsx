@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Clock, Crown, Flame, Gem, PlayCircle, Sparkles, Users, Zap } from 'lucide-react';
-import { ZONES } from '../data/gameData';
+import { NPCS, ZONES } from '../data/gameData';
 import { CHEST_GEMS } from '../data/rpgData';
 import type { AdBoostKind, DerivedStats, SaveState } from '../types/game';
 import type { GameActions } from '../useGame';
-import { formatNum } from '../utils/format';
+import { formatNum, getNpcMaxLevel } from '../utils/format';
 import { GameIcon } from './GameIcon';
 
 interface Props {
@@ -20,6 +20,7 @@ const AD_BOOSTS: { kind: AdBoostKind; title: string; desc: string; color: string
 ];
 
 export const ShopPanel: React.FC<Props> = ({ state, stats, actions }) => {
+  const allNpcsMaxed = NPCS.every((n) => state.npcs[n.id].recruited && state.npcs[n.id].level >= getNpcMaxLevel(n));
   const [now, setNow] = useState(Date.now);
   const [watching, setWatching] = useState<AdBoostKind | null>(null);
 
@@ -93,9 +94,9 @@ export const ShopPanel: React.FC<Props> = ({ state, stats, actions }) => {
             <Users size={14} style={{ verticalAlign: -2, marginRight: 4 }} />
             다종족 영웅 계약서
           </b>
-          <div className="muted-sm">미영입 종족 NPC 1명 즉시 영입 (전원 보유 시 랜덤 NPC Lv.+1)</div>
+          <div className="muted-sm">미영입 길드원 1명 즉시 영입 (전원 보유 시 만렙이 아닌 길드원 1명 Lv.+1)</div>
         </div>
-        <button className="btn-gold" disabled={state.gems < 40} onClick={actions.summonNpcContract}>
+        <button className="btn-gold" disabled={state.gems < 40 || allNpcsMaxed} onClick={actions.summonNpcContract}>
           <GameIcon name="ui-gem" size={18} /> 40
         </button>
       </div>

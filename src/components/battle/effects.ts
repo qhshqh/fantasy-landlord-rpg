@@ -74,12 +74,13 @@ export function effects(c:Ctx,s:Scene,calm:boolean, cam: Camera) {
         draw(c,'M0 -43V-8M-17 -26H17','',color,8);
         oval(c,0,0,25+p*48,12+p*18,'',color,4);
         break;
-      case 'guard':
-      case 'ult_knight':
-        if(fx.kind==='ult_knight') c.scale(1.7,1.7);
-        draw(c,'M0 -37L31 -23Q32 14 0 36Q-32 14 -31 -23Z','#87dfff44',color,4);
-        burst(c,p,color,8);
+      case 'ult_knight': {
+        const fall=Math.min(1,p/.3);
+        if(fall===1) burst(c,(p-.3)/.7,color,22);
+        c.translate(0,(fall-1)*190);
+        draw(c,'M0 50L-13 24V-92H-40V-106H-7V-142H7V-106H40V-92H13V24Z',white,color,5);
         break;
+      }
       case 'ult_berserker':
         c.rotate(p*5);
         draw(c,'M-72 -64L72 64M72 -64L-72 64','',color,12);

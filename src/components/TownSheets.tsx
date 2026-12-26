@@ -5,7 +5,7 @@ import { CLASSES, PARTY_MAX } from '../data/rpgData';
 import { art } from '../data/townData';
 import type { BuildingId, DerivedStats, SaveState } from '../types/game';
 import type { GameActions } from '../useGame';
-import { formatNum, getBuildingCost, getBuildingUnlockedSlots, getNpcUpgradeCost } from '../utils/format';
+import { formatNum, getBuildingCost, getBuildingUnlockedSlots, getNpcMaxLevel, getNpcUpgradeCost, npcBonusText } from '../utils/format';
 import { classTier, gearLook, isContentUnlocked } from '../utils/rpg';
 import { HeroFigure } from './HeroFigure';
 import type { TownPick } from './TownMap';
@@ -98,7 +98,7 @@ export const BuildingSheet: React.FC<SheetProps & { id: BuildingId; stats: Deriv
               <img src={art.npc(n.id)} alt="" />
               <div>
                 <b>{n.name}</b> {n.preferredBuilding === id && <span className="badge badge-match">천직 1.5배</span>}
-                <div className="muted-sm">{n.bonusDesc}</div>
+                <div className="muted-sm">{npcBonusText(n, state.npcs[n.id].level)}</div>
               </div>
               <button className="btn-outline" onClick={() => actions.assignNpc(n.id, id)}>
                 배치
@@ -119,6 +119,8 @@ export const NpcSheet: React.FC<SheetProps & { id: string }> = ({ id, state, act
   const favourite = BUILDINGS.find((b) => b.id === n.preferredBuilding)!;
   const work = BUILDINGS.find((b) => b.id === own.assignedBuilding);
   const cost = own.recruited ? getNpcUpgradeCost(n.recruitCost, own.level) : n.recruitCost;
+  const maxLevel = getNpcMaxLevel(n);
+  const maxed = own.recruited && own.level >= maxLevel;
   const inParty = state.party.includes(id);
   const site = state.buildings[n.preferredBuilding];
   const canSend =
@@ -128,7 +130,7 @@ export const NpcSheet: React.FC<SheetProps & { id: string }> = ({ id, state, act
     <>
       <img className="sheet-art person" src={art.npc(id)} alt="" />
       <h3>
-        {n.name} {own.recruited && <span className="badge badge-gold">Lv.{own.level}</span>}
+        {n.name} {own.recruited && <span className="badge badge-gold">Lv.{own.level} / {maxLevel}</span>}
       </h3>
       <p className="muted-sm">
         <b style={{ color: rarity.color }}>{rarity.label}</b> · <b style={{ color: race.color }}>{race.name}</b> · {n.title}
@@ -136,7 +138,13 @@ export const NpcSheet: React.FC<SheetProps & { id: string }> = ({ id, state, act
       <p className="sheet-quote">“{n.quote}”</p>
       <dl className="sheet-facts">
         <dt>능력</dt>
-        <dd>{n.bonusDesc}</dd>
+        <dd>{npcBonusText(n, own.level)}</dd>
+        {own.recruited && !maxed && (
+          <>
+            <dt>다음 레벨</dt>
+            <dd style={{ color: '#86efac' }}>{npcBonusText(n, own.level + 1)}</dd>
+          </>
+        )}
         <dt>전투</dt>
         <dd>{ROLE_NAME[n.combatRole]}</dd>
         <dt>천직</dt>
@@ -150,11 +158,11 @@ export const NpcSheet: React.FC<SheetProps & { id: string }> = ({ id, state, act
       </dl>
       <button
         className="btn-gold wide"
-        disabled={state.gold < cost}
+        disabled={maxed || state.gold < cost}
         onClick={() => (own.recruited ? actions.upgradeNpc(id) : actions.recruitNpc(id))}
       >
         {own.recruited ? <ArrowUpCircle size={15} /> : <UserPlus size={15} />}
-        {own.recruited ? '강화' : '영입'} · {formatNum(cost)} G
+        {maxed ? `만렙 달성 (Lv.${maxLevel})` : `${own.recruited ? '레벨업' : '영입'} · ${formatNum(cost)} G`}
       </button>
       {own.recruited && (
         <div className="btn-group">

@@ -3,7 +3,7 @@ import { ArrowUpCircle, Hammer, Lock, MapPin, Swords, UserPlus, X } from 'lucide
 import { BUILDINGS, NPCS, RACES, RARITY_META, ZONES } from '../data/gameData';
 import { PARTY_MAX } from '../data/rpgData';
 import type { BuildingId, RaceId, SaveState } from '../types/game';
-import { formatNum, getBuildingUnlockedSlots, getNpcUpgradeCost } from '../utils/format';
+import { formatNum, getBuildingUnlockedSlots, getNpcMaxLevel, getNpcUpgradeCost, npcBonusText } from '../utils/format';
 import { isContentUnlocked } from '../utils/rpg';
 import { NpcPortrait } from './NpcPortrait';
 
@@ -109,7 +109,7 @@ export const NpcGuildPanel: React.FC<NpcGuildPanelProps> = ({
                 {!unlocked
                   ? `${n.unlockZone + 1}구역`
                   : nState?.recruited
-                    ? `Lv.${nState.level}`
+                    ? nState.level >= getNpcMaxLevel(n) ? `Lv.${nState.level} 만렙` : `Lv.${nState.level} / ${getNpcMaxLevel(n)}`
                     : `${formatNum(n.recruitCost)}G`}
               </div>
             </button>
@@ -129,6 +129,8 @@ export const NpcGuildPanel: React.FC<NpcGuildPanelProps> = ({
           ? BUILDINGS.find((b) => b.id === nState.assignedBuilding)
           : null;
         const upgCost = getNpcUpgradeCost(n.recruitCost, nState.level);
+        const maxLevel = getNpcMaxLevel(n);
+        const maxed = nState.level >= maxLevel;
         const inParty = state.party.includes(n.id);
         const prefState = state.buildings[n.preferredBuilding];
         const canSendPref =
@@ -152,7 +154,7 @@ export const NpcGuildPanel: React.FC<NpcGuildPanelProps> = ({
                       <span className="badge" style={{ color: rarity.color, background: rarity.bg }}>
                         {rarity.label}
                       </span>
-                      {nState.recruited && <span className="badge badge-gold">Lv.{nState.level}</span>}
+                      {nState.recruited && <span className="badge badge-gold">Lv.{nState.level} / {maxLevel}</span>}
                     </div>
                     <div className="muted-sm" style={{ marginTop: 3 }}>{n.title}</div>
                   </div>
@@ -166,7 +168,15 @@ export const NpcGuildPanel: React.FC<NpcGuildPanelProps> = ({
 
               <dl className="sheet-facts" style={{ marginBottom: 14 }}>
                 <dt>보유 효과</dt>
-                <dd style={{ color: '#e2e8f0', fontWeight: 600 }}>{n.bonusDesc}</dd>
+                <dd style={{ color: '#e2e8f0', fontWeight: 600 }}>{npcBonusText(n, nState.level)}</dd>
+                {nState.recruited && !maxed && (
+                  <>
+                    <dt>다음 레벨</dt>
+                    <dd style={{ color: '#86efac' }}>{npcBonusText(n, nState.level + 1)}</dd>
+                  </>
+                )}
+                <dt>만렙</dt>
+                <dd>{rarity.label} 등급 Lv.{maxLevel}</dd>
                 <dt>전투 역할</dt>
                 <dd style={{ color: '#93c5fd' }}>{ROLE_DESC[n.combatRole]}</dd>
                 <dt>천직 건물</dt>
@@ -200,10 +210,11 @@ export const NpcGuildPanel: React.FC<NpcGuildPanelProps> = ({
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <button
                     className="btn-gold wide"
-                    disabled={state.gold < upgCost}
+                    disabled={maxed || state.gold < upgCost}
                     onClick={() => onUpgradeNpc(n.id)}
                   >
-                    <ArrowUpCircle size={15} /> 레벨 강화 (Lv.{nState.level} → {nState.level + 1}) · {formatNum(upgCost)} G
+                    <ArrowUpCircle size={15} />{' '}
+                    {maxed ? `만렙 달성 (Lv.${maxLevel})` : `레벨업 (Lv.${nState.level} → ${nState.level + 1}) · ${formatNum(upgCost)} G`}
                   </button>
                   <div className="btn-group">
                     <button

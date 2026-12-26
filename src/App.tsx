@@ -3,7 +3,6 @@ import {
   Building2,
   Compass,
   Crown,
-  HandCoins,
   Heart,
   Lock,
   PlayCircle,
@@ -178,9 +177,8 @@ export function App() {
                 </div>
                 <div className="buff-overlay">
                   {buffTimers.goldRush > 0 && <span className="badge badge-gold">수익 2배 {Math.ceil(buffTimers.goldRush)}초</span>}
-                  {buffTimers.blessing > 0 && <span className="badge badge-match">축복 {Math.ceil(buffTimers.blessing)}초</span>}
+                  {buffTimers.blessing > 0 && <span className="badge badge-match">각성 {Math.ceil(buffTimers.blessing)}초</span>}
                   {buffTimers.frenzy > 0 && <span className="badge badge-synergy">광폭화 {Math.ceil(buffTimers.frenzy)}초</span>}
-                  {buffTimers.shield > 0 && <span className="badge badge-gold">무적 {Math.ceil(buffTimers.shield)}초</span>}
                 </div>
               </div>
             )}
@@ -258,12 +256,6 @@ export function App() {
                 </div>
 
                 <div className="controls">
-                  <div className="hustle-row">
-                    <button className="hustle-btn" onClick={actions.beg}>
-                      <HandCoins size={18} />
-                      수금 +{formatNum(stats.clickGold)} G
-                    </button>
-                  </div>
                   <div className="hustle-row">
                     <button
                       className={`auto-toggle ${state.shop.monthlyPass && state.autoSkill ? 'active' : ''}`}

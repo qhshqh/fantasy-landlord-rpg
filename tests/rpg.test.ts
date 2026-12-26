@@ -7,7 +7,7 @@ import { cameraFor, follow } from '../src/components/battle/camera';
 import { WEAPON_KIND } from '../src/data/heroRig';
 import { art, skillIcon } from '../src/data/townData';
 import type { ClassId, SaveState } from '../src/types/game';
-import { computeDerivedStats, formatNum } from '../src/utils/format';
+import { computeDerivedStats, formatNum, getNpcMaxLevel, npcBonusText } from '../src/utils/format';
 import * as rpg from '../src/utils/rpg';
 import { seededRng, simulate } from './simulate';
 
@@ -164,6 +164,22 @@ test('pacing: normal difficulty takes a sitting, not seconds and not days', () =
   assert.ok(milestones[0].minutes >= 0.5 && milestones[0].minutes <= 5, `first boss at ${milestones[0].minutes}m`);
   assert.ok(milestones[5].minutes >= 12 && milestones[5].minutes <= 120, `final boss at ${milestones[5].minutes}m`);
   assert.ok(milestones.every((m) => m.fightSec >= 3 && m.fightSec <= 120));
+});
+
+test('a guild member gets stronger every level and says so with the real numbers', () => {
+  for (const n of NPCS) {
+    assert.deepEqual(n.bonusDesc.match(/[\d.]+/g)?.map(Number).sort(), Object.values(n.bonus).sort(), `${n.name} line matches its bonus`);
+  }
+  const brok = NPCS.find((n) => n.id === 'brok')!;
+  assert.equal(npcBonusText(brok, 1), brok.bonusDesc);
+  assert.equal(npcBonusText(brok, 5), '최대 HP +60%, 공격력 +30%');
+  const at = (level: number) => statsOf({ ...fresh(), heroLevel: 30, npcs: { ...fresh().npcs, brok: { recruited: true, level, assignedBuilding: null } } });
+  assert.ok(at(2).maxHp > at(1).maxHp && at(20).atk > at(19).atk);
+});
+
+test('rarer guild members have a higher level cap', () => {
+  const caps = RARITY_ORDER.map((r) => getNpcMaxLevel(NPCS.find((n) => n.rarity === r)!));
+  assert.ok(caps.every((c, i) => i === 0 || c > caps[i - 1]), caps.join());
 });
 
 test('large numbers read in Korean units', () => {

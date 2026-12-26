@@ -33,7 +33,6 @@ export const HeroPanel: React.FC<Props> = ({ state, stats, actions }) => {
   const sheet: [string, string, string][] = [
     ['공격력', formatNum(stats.atk), '#fbbf24'],
     ['최대 HP', formatNum(stats.maxHp), '#4ade80'],
-    ['방어력', formatNum(stats.def), '#93c5fd'],
     ['HP 회복', `${formatNum(stats.hpRegen)}/초`, '#34d399'],
     ['치명타율', `${stats.critRate.toFixed(1)}%`, '#f472b6'],
     ['치명타 피해', `${stats.critDmg.toFixed(0)}%`, '#fb7185'],
