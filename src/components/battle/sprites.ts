@@ -46,12 +46,27 @@ export function silhouette(sprite: Sprite, color: string): HTMLCanvasElement | n
   });
 }
 
-/** Draws a sprite standing on the origin, `height` canvas units tall. */
-export function stand(c: Ctx, sprite: Sprite, height: number, tint?: string): void {
+const SLICES = 14;
+
+/**
+ * Draws a sprite standing on the origin, `height` canvas units tall. `bend` curves it sideways from the feet up,
+ * as a share of its height, so bodies lean and sway instead of tilting like cardboard.
+ */
+export function stand(c: Ctx, sprite: Sprite, height: number, tint?: string, bend = 0): void {
   const img = tint ? silhouette(sprite, tint) : picture(sprite);
   if (!img) return;
   const width = (img.width / img.height) * height;
-  c.drawImage(img, -width / 2, -height, width, height);
+  if (Math.abs(bend) < 0.002) {
+    c.drawImage(img, -width / 2, -height, width, height);
+    return;
+  }
+  const step = img.height / SLICES;
+  const k = height / img.height;
+  for (let i = 0; i < SLICES; i++) {
+    const up = 1 - (i + 0.5) / SLICES;
+    const h = Math.min(step + 2, img.height - i * step); // slices overlap a little, which hides the seams
+    c.drawImage(img, 0, i * step, img.width, h, -width / 2 + bend * height * up ** 1.7, -height + i * step * k, width, h * k);
+  }
 }
 
 export function shadow(c: Ctx, rx: number): void {
@@ -66,7 +81,7 @@ export function shadow(c: Ctx, rx: number): void {
 }
 
 /** Soft light around the sprite's outline. Blurred once at half size, since blurring every frame is slow on phones. */
-export function aura(c: Ctx, sprite: Sprite, height: number, color: string = gold, opacity = 0.5): void {
+export function aura(c: Ctx, sprite: Sprite, height: number, color: string = gold, opacity = 0.5, bend = 0): void {
   const img = picture(sprite);
   if (!img) return;
   const [w, h] = [img.width / 2, img.height / 2];
@@ -80,6 +95,6 @@ export function aura(c: Ctx, sprite: Sprite, height: number, color: string = gol
   const k = height / h;
   c.save();
   c.globalAlpha *= Math.min(1, opacity * 1.8);
-  c.drawImage(halo, -(w / 2 + pad) * k, -(h + pad) * k, halo.width * k, halo.height * k);
+  c.drawImage(halo, -(w / 2 + pad) * k + bend * height * 0.4, -(h + pad) * k, halo.width * k, halo.height * k);
   c.restore();
 }

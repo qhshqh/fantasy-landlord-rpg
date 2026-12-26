@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Lock, Maximize2, Minus, Plus, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Lock, Maximize2, Minus, Plus, X } from 'lucide-react';
 import { BUILDINGS, NPCS, RACES } from '../data/gameData';
-import { art, BUILDING_SPOTS, MAP_H, MAP_PAD, MAP_W, PLAZA, RACE_HEIGHT } from '../data/townData';
+import { art, BUILDING_SPOTS, MAP_H, MAP_PAD, MAP_W, PLAZA, RACE_HEIGHT, townOf, TOWNS } from '../data/townData';
 import type { BuildingId, DerivedStats, SaveState } from '../types/game';
 import type { GameActions } from '../useGame';
 import { formatNum, getBuildingCost } from '../utils/format';
@@ -33,10 +33,13 @@ interface OverlapMenu {
 }
 
 const MAX_ZOOM = 1.65;
+const SWIPE_PX = 60;
 const WORLD_H = MAP_H + MAP_PAD * 2;
 const WALK_SPEED = 46; // map pixels per second
 const CHAT_SEC = 7;
 const HERO = 'hero';
+/** More job seekers than this crowd the plaza; the guild menu lists them all. */
+const MAX_STRANGERS = 4;
 
 const nearby = (p: Point, spread: number): Point => ({
   x: p.x + (Math.random() - 0.5) * spread,
@@ -58,13 +61,36 @@ const strollNear = (home: Point, at: Point, spread: number): Point =>
 
 const pickKey = (p: TownPick) => (p.kind === 'hero' ? 'hero' : `${p.kind}:${p.id}`);
 
-export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
+/** The towns side by side: swipe or use the arrows to go from one to the next. */
+export const TownMap: React.FC<Props> = (props) => {
+  const [{ town, from }, setTown] = useState({ town: 0, from: 0 });
+  const turn = (step: number) => setTown(({ town: at }) => ({ town: Math.min(TOWNS.length - 1, Math.max(0, at + step)), from: at }));
+  return (
+    <div className="town">
+      <TownScene key={town} {...props} town={town} enter={Math.sign(town - from)} onTurn={turn} />
+      <nav className="town-nav" aria-label="타운 이동">
+        <button className="icon-btn" aria-label="이전 타운" disabled={town === 0} onClick={() => turn(-1)}>
+          <ChevronLeft size={18} />
+        </button>
+        <span aria-live="polite">
+          <b>{TOWNS[town]}</b> {town + 1} / {TOWNS.length}
+        </span>
+        <button className="icon-btn" aria-label="다음 타운" disabled={town === TOWNS.length - 1} onClick={() => turn(1)}>
+          <ChevronRight size={18} />
+        </button>
+      </nav>
+    </div>
+  );
+};
+
+const TownScene: React.FC<Props & { town: number; enter: number; onTurn: (step: number) => void }> = ({ state, stats, actions, town, enter, onTurn }) => {
   const frameRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
   const view = useRef({ x: 0, y: 0, scale: 0 });
   /** Fingers (or the mouse) currently on the map. */
   const pointers = useRef(new Map<number, Point>());
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const swipe = useRef<Point | null>(null); // where a one-finger drag began
   const walkers = useRef(new Map<string, Walker>());
   const walkerEls = useRef(new Map<string, HTMLButtonElement>());
   const [pick, setPick] = useState<TownPick | null>(null);
@@ -72,10 +98,16 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
   const [chat, setChat] = useState<string | null>(null);
 
   // Everyone who could be met right now: hired companions plus those still looking for a lord.
-  const people = useMemo(
-    () => NPCS.filter((n) => state.npcs[n.id].recruited || isContentUnlocked(state, n.unlockZone)),
-    [state]
-  );
+  const buildings = useMemo(() => BUILDINGS.filter((b) => townOf(b) === town), [town]);
+  const people = useMemo(() => {
+    let strangers = 0;
+    return NPCS.filter((n) => {
+      const { recruited, assignedBuilding } = state.npcs[n.id];
+      const work = BUILDINGS.find((b) => b.id === assignedBuilding);
+      if ((work ? townOf(work) : 0) !== town) return false;
+      return recruited || (isContentUnlocked(state, n.unlockZone) && ++strangers <= MAX_STRANGERS);
+    });
+  }, [state, town]);
   const homes = useRef(new Map<string, Point>());
   useEffect(() => {
     const next = new Map<string, Point>([[HERO, PLAZA]]);
@@ -230,6 +262,13 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
   }, []);
 
   const release = (e: React.PointerEvent) => {
+    const start = swipe.current;
+    swipe.current = null;
+    // The whole width is on screen, so a sideways drag has nothing to pan and turns to the next town instead
+    if (start && frameRef.current && view.current.scale <= getFitScale(frameRef.current) * 1.02) {
+      const dx = e.clientX - start.x;
+      if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(e.clientY - start.y) * 1.5) onTurn(dx < 0 ? 1 : -1);
+    }
     pointers.current.delete(e.pointerId);
     const [left] = pointers.current.values();
     if (left && drag.current) drag.current = { ...left, moved: true };
@@ -283,7 +322,7 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
     }
 
     // Check nearby buildings whose footprint overlaps the click point
-    for (const b of BUILDINGS) {
+    for (const b of buildings) {
       const spot = BUILDING_SPOTS[b.id];
       const halfW = spot.size * 0.44;
       const topY = spot.y - spot.size * 0.82;
@@ -312,16 +351,18 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
   };
 
   return (
-    <div className="town">
+    <>
       <div
         ref={frameRef}
-        className="town-frame"
+        className={`town-frame ${enter > 0 ? 'from-right' : enter < 0 ? 'from-left' : ''}`}
         onClick={() => {
           if (!drag.current?.moved && overlap) setOverlap(null);
         }}
         onPointerDown={(e) => {
           pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-          if (pointers.current.size === 1) drag.current = { x: e.clientX, y: e.clientY, moved: false };
+          const alone = pointers.current.size === 1;
+          swipe.current = alone ? { x: e.clientX, y: e.clientY } : null;
+          if (alone) drag.current = { x: e.clientX, y: e.clientY, moved: false };
         }}
         onPointerUp={release}
         onPointerCancel={release}
@@ -343,9 +384,9 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
           drag.current = { x: e.clientX, y: e.clientY, moved: true };
         }}
       >
-        <div ref={worldRef} className="town-world" style={{ width: MAP_W, height: WORLD_H, backgroundImage: `url(${art.map})` }}>
+        <div ref={worldRef} className="town-world" style={{ width: MAP_W, height: WORLD_H, backgroundImage: `url(${art.map(town)})` }}>
           <div className="town-map-core" style={{ top: MAP_PAD, width: MAP_W, height: MAP_H }}>
-            {BUILDINGS.map((b) => {
+            {buildings.map((b) => {
               const spot = BUILDING_SPOTS[b.id];
               const level = state.buildings[b.id].level;
               const open = isContentUnlocked(state, b.unlockZone);
@@ -498,6 +539,6 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
           {pick.kind === 'hero' && <HeroSheet state={state} stats={stats} />}
         </aside>
       )}
-    </div>
+    </>
   );
 };

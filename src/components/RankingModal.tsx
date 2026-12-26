@@ -1,37 +1,36 @@
 import React, { useMemo, useState } from 'react';
-import { Building2, Coins, Crown, Edit3, Swords, Trophy, X } from 'lucide-react';
-import { RANKS, ZONES } from '../data/gameData';
+import { Crown, Edit3, Flag, Swords, Trophy, X } from 'lucide-react';
+import { RANKS } from '../data/gameData';
 import type { DerivedStats, SaveState } from '../types/game';
 import { formatNum } from '../utils/format';
+import { stageLabel } from '../utils/rpg';
 
-type RankTab = 'wealth' | 'rent' | 'power';
+type RankTab = 'power' | 'progress';
 
 interface RivalLord {
   id: string;
   name: string;
   title: string;
-  zone: number;
-  wealth: number;
-  rent: number;
+  progress: number; // stages cleared since the start of the game
   power: number;
   isMe?: boolean;
 }
 
 const RIVAL_LORDS: RivalLord[] = [
-  { id: 'r1', name: '황금황제 아우렐', title: '도시 황제', zone: 5, wealth: 85_000_000, rent: 420_000, power: 180_000 },
-  { id: 'r2', name: '적룡대공 카르마', title: '황금 대공', zone: 5, wealth: 24_000_000, rent: 145_000, power: 72_000 },
-  { id: 'r3', name: '흑요석 여왕 벨라', title: '황금 대공', zone: 5, wealth: 8_200_000, rent: 64_000, power: 31_000 },
-  { id: 'r4', name: '은행장 골드핑거', title: '황금 대공', zone: 4, wealth: 2_600_000, rent: 28_000, power: 12_500 },
-  { id: 'r5', name: '마탑주 세라핀', title: '변경 건물주', zone: 4, wealth: 950_000, rent: 11_000, power: 5_800 },
-  { id: 'r6', name: '드워프왕 바린', title: '변경 건물주', zone: 3, wealth: 340_000, rent: 4_200, power: 2_400 },
-  { id: 'r7', name: '숲의 건물주 리아', title: '변경 건물주', zone: 3, wealth: 145_000, rent: 1_850, power: 1_100 },
-  { id: 'r8', name: '상단주 마르코', title: '상가 건물주', zone: 2, wealth: 52_000, rent: 620, power: 480 },
-  { id: 'r9', name: '여우주모 하린', title: '상가 건물주', zone: 2, wealth: 21_000, rent: 240, power: 230 },
-  { id: 'r10', name: '대장장이 브람', title: '펍 주인', zone: 1, wealth: 7_500, rent: 95, power: 115 },
-  { id: 'r11', name: '고블린 팁스', title: '펍 주인', zone: 1, wealth: 2_900, rent: 36, power: 58 },
-  { id: 'r12', name: '골목상인 피터', title: '골목 노점상', zone: 0, wealth: 850, rent: 12, power: 28 },
-  { id: 'r13', name: '폐지왕 춘배', title: '골목 노점상', zone: 0, wealth: 320, rent: 4, power: 16 },
-  { id: 'r14', name: '백수 톰', title: '무일푼 백수', zone: 0, wealth: 90, rent: 1, power: 10 },
+  { id: 'r1', name: '황금황제 아우렐', title: '도시 황제', progress: 440, power: 18_000_000_000 },
+  { id: 'r2', name: '적룡대공 카르마', title: '황금 대공', progress: 370, power: 2_500_000_000 },
+  { id: 'r3', name: '흑요석 여왕 벨라', title: '황금 대공', progress: 305, power: 300_000_000 },
+  { id: 'r4', name: '은행장 골드핑거', title: '황금 대공', progress: 250, power: 140_000_000 },
+  { id: 'r5', name: '마탑주 세라핀', title: '변경 건물주', progress: 205, power: 28_000_000 },
+  { id: 'r6', name: '드워프왕 바린', title: '변경 건물주', progress: 165, power: 5_000_000 },
+  { id: 'r7', name: '숲의 건물주 리아', title: '변경 건물주', progress: 128, power: 900_000 },
+  { id: 'r8', name: '상단주 마르코', title: '상가 건물주', progress: 104, power: 260_000 },
+  { id: 'r9', name: '여우주모 하린', title: '상가 건물주', progress: 83, power: 90_000 },
+  { id: 'r10', name: '대장장이 브람', title: '펍 주인', progress: 62, power: 14_000 },
+  { id: 'r11', name: '고블린 팁스', title: '펍 주인', progress: 41, power: 3_200 },
+  { id: 'r12', name: '골목상인 피터', title: '골목 노점상', progress: 23, power: 900 },
+  { id: 'r13', name: '폐지왕 춘배', title: '골목 노점상', progress: 11, power: 120 },
+  { id: 'r14', name: '백수 톰', title: '무일푼 백수', progress: 3, power: 20 },
 ];
 
 interface Props {
@@ -42,7 +41,7 @@ interface Props {
 }
 
 export const RankingModal: React.FC<Props> = ({ state, stats, onSetNickname, onClose }) => {
-  const [tab, setTab] = useState<RankTab>('wealth');
+  const [tab, setTab] = useState<RankTab>('power');
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(state.nickname);
 
@@ -51,13 +50,11 @@ export const RankingModal: React.FC<Props> = ({ state, stats, onSetNickname, onC
       id: 'me',
       name: state.nickname,
       title: RANKS[stats.rankIndex].name,
-      zone: state.maxUnlockedZone,
-      wealth: Math.floor(state.totalGoldEarned),
-      rent: Math.floor(stats.totalRentPerSec),
+      progress: state.bestProgress,
       power: Math.floor(stats.atk),
       isMe: true,
     }),
-    [state.nickname, state.maxUnlockedZone, state.totalGoldEarned, stats.rankIndex, stats.totalRentPerSec, stats.atk]
+    [state.nickname, state.bestProgress, stats.rankIndex, stats.atk]
   );
 
   const board = useMemo(() => {
@@ -67,7 +64,7 @@ export const RankingModal: React.FC<Props> = ({ state, stats, onSetNickname, onC
   const myIndex = board.findIndex((x) => x.isMe);
   const myRank = myIndex + 1;
   const above = myIndex > 0 ? board[myIndex - 1] : null;
-  const unit = tab === 'wealth' ? 'G' : tab === 'rent' ? 'G/초' : 'ATK';
+  const unit = tab === 'power' ? 'ATK' : '스테이지';
 
   const saveName = () => {
     if (draft.trim()) onSetNickname(draft.trim());
@@ -145,8 +142,8 @@ export const RankingModal: React.FC<Props> = ({ state, stats, onSetNickname, onC
                   : '👑 도시 1위 건물주에 등극하셨습니다!'}
               </div>
             </div>
-            <div style={{ textAlign: 'right' }}>
-              <div className="muted-sm">{tab === 'wealth' ? '총 누적 자산' : tab === 'rent' ? '초당 건물 월세' : '건물주 전투력'}</div>
+            <div>
+              <div className="muted-sm">{tab === 'power' ? '내 전투력' : '내 진행도'}</div>
               <b className="gold-text" style={{ fontSize: '1.05rem' }}>
                 {formatNum(myEntry[tab])} {unit}
               </b>
@@ -157,22 +154,16 @@ export const RankingModal: React.FC<Props> = ({ state, stats, onSetNickname, onC
         {/* Category Switch */}
         <div className="btn-group" style={{ marginBottom: 10 }}>
           <button
-            className={tab === 'wealth' ? 'btn-gold' : 'btn-outline'}
-            onClick={() => setTab('wealth')}
-          >
-            <Coins size={14} /> 총 자산
-          </button>
-          <button
-            className={tab === 'rent' ? 'btn-gold' : 'btn-outline'}
-            onClick={() => setTab('rent')}
-          >
-            <Building2 size={14} /> 초당 월세
-          </button>
-          <button
             className={tab === 'power' ? 'btn-gold' : 'btn-outline'}
             onClick={() => setTab('power')}
           >
             <Swords size={14} /> 전투력
+          </button>
+          <button
+            className={tab === 'progress' ? 'btn-gold' : 'btn-outline'}
+            onClick={() => setTab('progress')}
+          >
+            <Flag size={14} /> 스테이지 진행도
           </button>
         </div>
 
@@ -204,11 +195,11 @@ export const RankingModal: React.FC<Props> = ({ state, stats, onSetNickname, onC
                     </div>
                     <div className="muted-sm">
                       <Crown size={10} style={{ verticalAlign: -1, marginRight: 3 }} />
-                      {row.title} · {ZONES[row.zone]?.name ?? '1구역'}
+                      {row.title} · {stageLabel(row.progress)}
                     </div>
                   </div>
                 </div>
-                <b style={{ color: tab === 'power' ? '#fda4af' : tab === 'rent' ? '#6ee7b7' : '#fde047', whiteSpace: 'nowrap' }}>
+                <b style={{ color: tab === 'power' ? '#fda4af' : '#fde047', whiteSpace: 'nowrap' }}>
                   {formatNum(row[tab])} {unit}
                 </b>
               </div>

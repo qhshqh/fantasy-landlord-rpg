@@ -1,13 +1,13 @@
-import { HERO_RIG, WEAPON_KIND } from '../../data/heroRig';
+import { HERO_RIG, WEAPON_KIND, type HeroPose } from '../../data/heroRig';
 import { art } from '../../data/townData';
 import type { ClassId, Gear } from '../../types/game';
 import { image } from './sprites';
 
-export type Pose = 'idle' | 'attack';
-
 /** The finished sprite has the feet at its bottom centre and room for a raised greatsword. */
 const WIDTH = 1500;
 const HEADROOM = 170;
+/** Painted smaller than the source art: four poses in full size would eat a phone's memory. */
+export const SPRITE_SCALE = 0.6;
 const cache = new Map<string, HTMLCanvasElement>();
 const CACHE_MAX = 12;
 
@@ -15,7 +15,7 @@ const CACHE_MAX = 12;
  * The hero wearing this gear: cloak, weapon, body, helm, painted back to front.
  * Null until every layer has loaded, so nobody sees a half-dressed hero.
  */
-export function heroSprite(heroClass: ClassId | null, gear: Gear, pose: Pose): HTMLCanvasElement | null {
+export function heroSprite(heroClass: ClassId | null, gear: Gear, pose: HeroPose): HTMLCanvasElement | null {
   const key = [heroClass, gear.weapon, gear.armor, gear.helm, gear.cloak, pose].join();
   const known = cache.get(key);
   if (known) return known;
@@ -29,10 +29,11 @@ export function heroSprite(heroClass: ClassId | null, gear: Gear, pose: Pose): H
 
   const { hand, head, neck, centre } = HERO_RIG.poses[pose];
   const sprite = document.createElement('canvas');
-  sprite.width = WIDTH;
-  sprite.height = HERO_RIG.feet + HEADROOM;
+  sprite.width = WIDTH * SPRITE_SCALE;
+  sprite.height = (HERO_RIG.feet + HEADROOM) * SPRITE_SCALE;
   const c = sprite.getContext('2d')!;
   c.imageSmoothingQuality = 'high';
+  c.scale(SPRITE_SCALE, SPRITE_SCALE);
   c.translate(WIDTH / 2 - centre, HEADROOM);
   /** Runs `paint` with the origin on a joint of the body. */
   const at = (joint: { x: number; y: number; angle: number }, paint: () => void) => {

@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { ArrowUp, Hammer, Sparkles } from 'lucide-react';
+import { ArrowUp, Sparkles } from 'lucide-react';
 import { EQUIPMENT_META, RARITY_META } from '../data/gameData';
 import { CHEST_GEMS, INVENTORY_MAX, RARITY_ORDER } from '../data/rpgData';
-import type { EquipSlot, SaveState } from '../types/game';
+import type { EquipSlot, Rarity, SaveState } from '../types/game';
 import type { GameActions } from '../useGame';
 import { formatNum, getEquipCost, getEquipTierName } from '../utils/format';
 import { gearLook, isUpgrade, itemName, itemScore, sellPrice } from '../utils/rpg';
@@ -10,6 +10,7 @@ import { GameIcon } from './GameIcon';
 import { HeroFigure } from './HeroFigure';
 import { ItemDetail } from './ItemDetail';
 import { ItemIcon } from './ItemIcon';
+import { LevelButtons } from './LevelButtons';
 
 const SIDES: [EquipSlot[], EquipSlot[]] = [
   ['helm', 'armor', 'boots'],
@@ -25,10 +26,16 @@ export const GearPanel: React.FC<{ state: SaveState; actions: GameActions }> = (
   const bag = [...state.inventory].sort(
     (a, b) => RARITY_ORDER.indexOf(b.rarity) - RARITY_ORDER.indexOf(a.rarity) || itemScore(b) - itemScore(a)
   );
-  const junk = bag.filter((i) => RARITY_ORDER.indexOf(i.rarity) <= 1 && !isUpgrade(state, i));
+  // The clean-up button covers common and rare, or more when auto-sell is set higher
+  const junkLimit = Math.max(1, RARITY_ORDER.indexOf(state.autoSell as Rarity));
+  const junkLabel = `${RARITY_META[RARITY_ORDER[junkLimit]].label} 이하`;
+  const junk = bag.filter((i) => RARITY_ORDER.indexOf(i.rarity) <= junkLimit && !isUpgrade(state, i));
+  const sellJunk = () => {
+    if (junkLimit > 1 && !window.confirm(`안 쓰는 ${junkLabel} 장비 ${junk.length}개를 모두 팔까요? 되돌릴 수 없습니다.`)) return;
+    actions.sell(junk.map((i) => i.id));
+  };
   const worn = state.equipped[slot];
   const level = state.equipment[slot];
-  const cost = getEquipCost(slot, level);
   const look = gearLook(state.equipped);
 
   const slotButton = (id: EquipSlot) => {
@@ -73,9 +80,7 @@ export const GearPanel: React.FC<{ state: SaveState; actions: GameActions }> = (
             <br />
             착용 장비 성능 +{level * 4}%
           </div>
-          <button className="btn-gold" disabled={state.gold < cost} onClick={() => actions.forge(slot)}>
-            <Hammer size={14} /> 단조 {formatNum(cost)}G
-          </button>
+          <LevelButtons label="단조" level={level} gold={state.gold} costAt={(l) => getEquipCost(slot, l)} onUp={(n) => actions.forge(slot, n)} />
         </div>
       </div>
 
@@ -144,10 +149,12 @@ export const GearPanel: React.FC<{ state: SaveState; actions: GameActions }> = (
             <option value="off">안 함</option>
             <option value="common">일반</option>
             <option value="rare">희귀 이하</option>
+            <option value="epic">영웅 이하</option>
+            <option value="legendary">전설 이하 (전부)</option>
           </select>
         </label>
-        <button className="btn-outline" disabled={junk.length === 0} onClick={() => actions.sell(junk.map((i) => i.id))}>
-          안 쓰는 일반·희귀 {junk.length}개 판매 (+{formatNum(junk.reduce((n, i) => n + sellPrice(i), 0))}G)
+        <button className="btn-outline" disabled={junk.length === 0} onClick={sellJunk}>
+          안 쓰는 {junkLabel} {junk.length}개 판매 (+{formatNum(junk.reduce((n, i) => n + sellPrice(i), 0))}G)
         </button>
       </div>
     </>

@@ -98,7 +98,7 @@ export function simulate(maxMinutes: number, targetWorld: number, seed = 7): { m
     t += fight + 0.6;
     s = rpg.addGold(s, stats.totalRentPerSec * (fight + 0.6));
     if (taken > stats.maxHp + healed) {
-      stage = 1;
+      stage = rpg.retreatStage({ ...s, stageInZone: stage });
       farm = 15;
       t += 2;
       continue;
@@ -121,7 +121,7 @@ export function simulate(maxMinutes: number, targetWorld: number, seed = 7): { m
     } else {
       farm--;
       kills = (kills + 1) % rpg.KILLS_PER_STAGE;
-      if (kills === 0) stage = stage < 5 ? stage + 1 : farm <= 0 ? 6 : 5;
+      if (kills === 0) stage = rpg.nextStage({ ...s, stageInZone: stage, bossFailed: farm > 0 });
     }
   }
   return { milestones, state: s };

@@ -3,11 +3,13 @@ import { existsSync } from 'node:fs';
 import test from 'node:test';
 import { BUILDINGS, createInitialState, NPCS, SKILLS, ZONES } from '../src/data/gameData';
 import { ACHIEVEMENTS, CLASSES, INVENTORY_MAX, LEGENDS, QUESTS, RARITY_AFFIXES, RARITY_ORDER, RELIC_KINDS, RELICS } from '../src/data/rpgData';
-import { cameraFor, follow } from '../src/components/battle/camera';
+import { cameraFor } from '../src/components/battle/camera';
+import { advance, swingOf } from '../src/components/battle/motion';
+import { HERO_RIG, type HeroPose } from '../src/data/heroRig';
 import { WEAPON_KIND } from '../src/data/heroRig';
-import { art, skillIcon } from '../src/data/townData';
+import { art, skillIcon, townOf, TOWNS } from '../src/data/townData';
 import type { ClassId, SaveState } from '../src/types/game';
-import { computeDerivedStats, formatNum, getNpcMaxLevel, npcBonusText } from '../src/utils/format';
+import { bulkCost, computeDerivedStats, formatNum, getEquipCost, getNpcMaxLevel, npcBonusText } from '../src/utils/format';
 import * as rpg from '../src/utils/rpg';
 import { seededRng, simulate } from './simulate';
 
@@ -84,6 +86,14 @@ test('auto-sell keeps an item that beats the worn one', () => {
   assert.equal(res.state.inventory.length, 1);
 });
 
+test('auto-sell takes the chosen rarity and below, up to legendary', () => {
+  const worn = Object.fromEntries((['weapon', 'armor', 'helm', 'boots', 'ring', 'cloak'] as const).map((slot) => [slot, { ...rpg.rollItem(9, 'legendary', seededRng(1)), slot, atk: 1e12, hp: 1e12 }]));
+  const soldAt = (autoSell: SaveState['autoSell']) =>
+    RARITY_ORDER.filter((r) => rpg.addItem({ ...fresh(), equipped: worn, autoSell }, rpg.rollItem(0, r, seededRng(3))).sold === 'auto');
+  assert.deepEqual(soldAt('off'), []);
+  for (const [i, r] of RARITY_ORDER.entries()) assert.deepEqual(soldAt(r), RARITY_ORDER.slice(0, i + 1));
+});
+
 test('quests pay once and only when the goal is met', () => {
   const s = fresh();
   assert.equal(rpg.claimQuest(s).state, s);
@@ -142,15 +152,92 @@ test('offline rewards need a minute away and stop growing after eight hours', ()
   assert.equal(after(8 * 3600)!.gold, after(48 * 3600)!.gold);
 });
 
-test('every zone and difficulty is harder than the one before', () => {
-  let last = 0;
-  for (let d = 0; d < 3; d++) {
-    for (const z of ZONES) {
-      const foe = rpg.createEnemy(z.id, 1, d, false, () => 0.99);
-      assert.ok(foe.maxHp > last, `difficulty ${d} zone ${z.id}`);
-      last = foe.maxHp;
-    }
+test('stages lead to the boss, and a lost boss fight keeps the party on the last stage', () => {
+  for (const difficulty of [0, 1, 2, 5]) {
+    const last = rpg.lastStage(difficulty);
+    const at = (stageInZone: number, extra = {}) => rpg.nextStage({ stageInZone, difficulty, autoAdvance: true, bossFailed: false, ...extra });
+    assert.deepEqual([1, last - 1, last].map((n) => at(n)), [2, last, rpg.bossStage(difficulty)]);
+    assert.equal(at(last, { bossFailed: true }), last);
+    assert.deepEqual([1, last].map((n) => at(n, { autoAdvance: false })), [1, last], 'auto advance off repeats the stage');
   }
+  assert.deepEqual([rpg.bossStage(0), 7, 1].map((stageInZone) => rpg.retreatStage({ stageInZone, difficulty: 0 })), [rpg.lastStage(0), 6, 1]);
+  assert.equal(rpg.migrateSave({ gold: 1 }).bossFailed, false);
+});
+
+test('time away pays for the stage the player left, never the boss', () => {
+  const reward = (stageInZone: number) => {
+    const s: SaveState = { ...fresh(), heroLevel: 40, currentZone: 1, maxUnlockedZone: 1, stageInZone, lastSeen: 1_000_000 };
+    return rpg.offlineReward(s, statsOf(s), s.lastSeen + 3_600_000)!.gold;
+  };
+  assert.notEqual(reward(rpg.lastStage(0)), reward(1));
+  assert.equal(reward(rpg.bossStage(0)), reward(rpg.lastStage(0)));
+});
+
+test('every zone and difficulty is harder than the one before', () => {
+  const hp = (d: number, zone: number, stage = 1) => rpg.createEnemy(zone, stage, d, false, () => 0.99).maxHp;
+  for (let d = 0; d < 4; d++) {
+    for (const z of ZONES.slice(1)) assert.ok(hp(d, z.id) > hp(d, z.id - 1), `difficulty ${d} zone ${z.id}`);
+    assert.ok(hp(d + 1, 0) > hp(d, ZONES.length - 1), `difficulty ${d + 1} is harder than what opened it`);
+    for (let stage = 2; stage <= rpg.bossStage(d); stage++) assert.ok(hp(d, 0, stage) > hp(d, 0, stage - 1), `stage ${stage}`);
+  }
+});
+
+test('the last zone boss opens the next difficulty, which starts at its first stage', () => {
+  const s = (difficulty: number, bossesDefeated: number[]): SaveState => ({ ...fresh(), difficulty, bossesDefeated, currentZone: 5, maxUnlockedZone: 5 });
+  assert.deepEqual(rpg.openDifficulties(s(0, [0, 1, 2, 3, 4])), [0]);
+  assert.deepEqual(rpg.openDifficulties(s(1, [0, 1, 2, 3, 4, 5])), [0, 1, 2]);
+  const { difficulty, currentZone, stageInZone, bossesDefeated } = rpg.switchDifficulty(s(1, [0, 1, 2, 3, 4, 5]), 2)!;
+  assert.deepEqual([difficulty, currentZone, stageInZone, bossesDefeated], [2, 0, 1, []]);
+});
+
+test('each difficulty keeps its own progress when the player moves between them', () => {
+  const nightmare: SaveState = { ...fresh(), difficulty: 1, currentZone: 2, maxUnlockedZone: 2, stageInZone: 17, bossesDefeated: [0, 1] };
+  const move = (s: SaveState, to: number): SaveState => ({ ...s, ...rpg.switchDifficulty(s, to)! });
+  const normal = move(nightmare, 0);
+  assert.deepEqual([normal.difficulty, normal.maxUnlockedZone, rpg.openDifficulties(normal)], [0, 5, [0, 1]]);
+  const back = move(rpg.migrateSave(JSON.parse(JSON.stringify({ ...normal, currentZone: 1, stageInZone: 4 }))), 1);
+  assert.deepEqual([back.difficulty, back.currentZone, back.maxUnlockedZone, back.stageInZone, back.bossesDefeated], [1, 2, 2, 17, [0, 1]]);
+  assert.equal(move(back, 0).stageInZone, 4);
+  assert.equal(rpg.switchDifficulty(back, 2), null, 'the last boss still stands');
+  assert.equal(rpg.switchDifficulty(fresh(), -1), null);
+  assert.deepEqual(rpg.migrateSave({ gold: 1, places: { 0: null, x: {}, 1: { stageInZone: 999 } } } as never).places[1].stageInZone, rpg.bossStage(1));
+});
+
+test('the second town opens after normal difficulty and stays open on the way back', () => {
+  const second = BUILDINGS.filter((b) => townOf(b) === 1);
+  assert.equal(second.length, BUILDINGS.length - second.length, 'one building for each lot');
+  const cleared: SaveState = { ...fresh(), currentZone: 5, maxUnlockedZone: 5, bossesDefeated: [0, 1, 2, 3, 4, 5] };
+  const isOpen = (s: SaveState) => second.filter((b) => rpg.isContentUnlocked(s, b.unlockZone)).map((b) => b.id);
+  assert.deepEqual(isOpen(cleared), []);
+  const hard = { ...cleared, ...rpg.switchDifficulty(cleared, 1)! };
+  assert.deepEqual(isOpen(hard), ['dock', 'arcade']);
+  assert.deepEqual(isOpen({ ...hard, ...rpg.switchDifficulty(hard, 0)! }), ['dock', 'arcade']);
+  const { palace, ...old } = fresh().buildings;
+  assert.equal(rpg.migrateSave({ gold: 1, buildings: old as never }).buildings.palace.level, palace.level, 'older saves gain the new lots');
+  assert.ok(statsOf({ ...hard, buildings: { ...hard.buildings, dock: { level: 1, assignedNpcIds: [] } } }).totalRentPerSec >= 1e6);
+});
+
+test('five levels at once cost the same as five single ones', () => {
+  const costAt = (level: number) => getEquipCost('weapon', level);
+  assert.equal(bulkCost(costAt, 7, 1), costAt(7));
+  assert.equal(bulkCost(costAt, 7, 5), [7, 8, 9, 10, 11].map(costAt).reduce((a, b) => a + b));
+});
+
+test('stage progress counts up over the whole game and reads back as a stage', () => {
+  const at = (patch: Partial<SaveState>) => rpg.stageProgress({ ...fresh(), ...patch });
+  assert.equal(at({}), 0);
+  assert.equal(at({ maxUnlockedZone: 2, currentZone: 2, stageInZone: 12, bossesDefeated: [0, 1] }), 71);
+  assert.equal(at({ maxUnlockedZone: 2, currentZone: 0, stageInZone: 12, bossesDefeated: [0, 1] }), 60, 'going back does not lower it');
+  assert.equal(at({ maxUnlockedZone: 5, bossesDefeated: [0, 1, 2, 3, 4, 5] }), at({ difficulty: 1 }));
+  assert.equal(rpg.stageLabel(71), '보통 3-12');
+  assert.equal(rpg.stageLabel(at({ difficulty: 5, maxUnlockedZone: 1, currentZone: 1, stageInZone: 40 })), '신화 2 2-40');
+  assert.equal(rpg.migrateSave({ gold: 1, difficulty: 1, maxUnlockedZone: 1, currentZone: 1 }).bestProgress, 220);
+});
+
+test('a save from the five-stage days keeps its zone and drops the old boss fight', () => {
+  const s = rpg.migrateSave({ gold: 1, maxUnlockedZone: 2, currentZone: 2, stageInZone: 5, bossFailed: true });
+  assert.deepEqual([s.currentZone, s.stageInZone, s.bossFailed], [2, 5, false]);
+  assert.equal(rpg.migrateSave({ gold: 1, stageInZone: 999 }).stageInZone, rpg.bossStage(0));
 });
 
 test('every monster weakness is a damaging skill', () => {
@@ -161,9 +248,16 @@ test('every monster weakness is a damaging skill', () => {
 test('pacing: normal difficulty takes a sitting, not seconds and not days', () => {
   const { milestones } = simulate(240, 6);
   assert.equal(milestones.length, 6);
-  assert.ok(milestones[0].minutes >= 0.5 && milestones[0].minutes <= 5, `first boss at ${milestones[0].minutes}m`);
-  assert.ok(milestones[5].minutes >= 12 && milestones[5].minutes <= 120, `final boss at ${milestones[5].minutes}m`);
+  assert.ok(milestones[0].minutes >= 0.5 && milestones[0].minutes <= 7, `first boss at ${milestones[0].minutes}m`);
+  assert.ok(milestones[5].minutes >= 25 && milestones[5].minutes <= 120, `final boss at ${milestones[5].minutes}m`);
   assert.ok(milestones.every((m) => m.fightSec >= 3 && m.fightSec <= 120));
+});
+
+test('three difficulties can be played through without a wall or a walkover', () => {
+  const { milestones } = simulate(3000, 18);
+  assert.equal(milestones.length, 18);
+  assert.ok(milestones.every((m, i) => i === 0 || m.minutes - milestones[i - 1].minutes < 400), JSON.stringify(milestones));
+  assert.ok(milestones.slice(6).every((m) => m.fightSec >= 4), JSON.stringify(milestones));
 });
 
 test('a guild member gets stronger every level and says so with the real numbers', () => {
@@ -189,16 +283,18 @@ test('large numbers read in Korean units', () => {
 test('every building, person, monster, zone, piece of gear and icon has its picture', () => {
   const classes = [null, ...Object.keys(CLASSES)] as (ClassId | null)[];
   const urls = [
-    art.map,
+    ...TOWNS.map((_, town) => art.map(town)),
+    ...NPCS.map((n) => art.npcStrike(n.id)),
     ...BUILDINGS.map((b) => art.building(b.id)),
     ...NPCS.map((n) => art.npc(n.id)),
     ...RARITY_ORDER.flatMap((r) => [
-      ...classes.flatMap((c) => [art.body(c, r, 'idle'), art.body(c, r, 'attack')]),
+      ...classes.flatMap((c) => (Object.keys(HERO_RIG.poses) as HeroPose[]).map((pose) => art.body(c, r, pose))),
       ...[...Object.values(WEAPON_KIND), 'armor', 'helm', 'boots', 'ring', 'cloak'].map((kind) => art.gear(kind, r)),
     ]),
     ...classes.flatMap((c) => SKILLS.map((k) => art.icon(skillIcon(k.id, c)))),
     ...Object.values(RELICS).map((r) => art.icon(r.icon)),
     ...['gold', 'gem', 'chest', 'quests', 'hero', 'gear', 'npcs', 'adventure', 'relics'].map((name) => art.icon(`ui-${name}`)),
+    ...(Object.keys(CLASSES) as ClassId[]).map(art.classArt),
     ...ZONES.flatMap((z) => [art.zone(z.id), ...[...z.monsters, z.boss].map((m) => art.monster(m.name))]),
   ];
   assert.deepEqual(urls.filter((u) => !existsSync(`public${u}`)), []);
@@ -220,10 +316,24 @@ test('the battle camera keeps the fighters on screen from small phones to wide m
   }
 });
 
-test('battle motion glides to its target without overshooting, at any frame rate', () => {
-  const run = (fps: number) => { let v = 0; for (let i = 0; i < fps / 10; i++) v = follow(v, 1, 1 / fps); return v; };
-  assert.ok(follow(0, 1, 1 / 60) < 0.6);
-  assert.ok(run(30) > 0.9 && run(120) <= 1 && Math.abs(run(30) - run(120)) < 0.01);
+test('a swing winds up, lands on the blow and flows without jumps, for slow and fast fighters', () => {
+  for (const period of [0.286, 0.95, 1.8]) {
+    const at = (time: number) => swingOf({ since: time, next: period - time, count: 1 });
+    const frames = Array.from({ length: 401 }, (_, i) => at((period * i) / 400));
+    assert.equal(frames[0].travel, 1, 'the blow lands at full reach');
+    assert.ok(Math.abs(frames[400].travel - 1) < 0.01, 'and the next one arrives there');
+    assert.deepEqual([...new Set(frames.map((f) => f.phase))], ['strike', 'end', 'idle', 'ready'], `every phase shows at ${period}`);
+    for (let i = 1; i <= 400; i++) assert.ok(Math.abs(frames[i].travel - frames[i - 1].travel) < (35 * period) / 400, `no jump at ${i}`);
+  }
+});
+
+test('a beat counts blows and keeps running between game readings', () => {
+  const start = { since: 9, next: 0.1, count: 0, anim: 0, raw: 0.1 };
+  const waiting = advance(start, 0, 0.1, 0.02);
+  assert.ok(Math.abs(waiting.next - 0.08) < 1e-9);
+  const landed = advance(waiting, 1, 0.9, 0.02);
+  assert.deepEqual([landed.since, landed.next, landed.count], [0, 0.9, 1]);
+  assert.equal(advance(landed, 0.8, 0.85, 0.02).count, 1, 'fading is not another blow');
 });
 
 test('every relic belongs to a filter group and boosts something', () => {

@@ -7,7 +7,6 @@ import {
   Lock,
   PlayCircle,
   ScrollText,
-  ShieldAlert,
   Swords,
   Trophy,
   Volume2,
@@ -17,9 +16,9 @@ import {
 } from 'lucide-react';
 import { BUILDINGS, RANKS, SKILLS, ZONES } from './data/gameData';
 import { CLASS_LEVELS, CLASSES, CODEX_STEPS, difficultyName, QUESTS } from './data/rpgData';
-import { skillIcon } from './data/townData';
+import { art, skillIcon } from './data/townData';
 import { formatNum, getBuildingCost } from './utils/format';
-import { claimableCount, classTier, goalValue, isContentUnlocked, isUpgrade, KILLS_PER_STAGE, knownSkill, xpNeeded } from './utils/rpg';
+import { claimableCount, classTier, goalValue, isContentUnlocked, isUpgrade, KILLS_PER_STAGE, knownSkill, lastStage, nextStage, xpNeeded } from './utils/rpg';
 import { useGame } from './useGame';
 import { AdventurePanel } from './components/AdventurePanel';
 import { BattleCanvas } from './components/BattleCanvas';
@@ -81,6 +80,16 @@ export function App() {
     hero: state.statPoints + state.skillPoints + (canPickClass ? 1 : 0),
     gear: state.inventory.filter((i) => isUpgrade(state, i)).length,
     shop: shopClaimable,
+  };
+
+  const banner: Record<TabId, string> = {
+    quests: art.zone(0),
+    hero: state.heroClass ? art.classArt(state.heroClass) : art.zone(1),
+    gear: art.zone(3),
+    npcs: art.zone(2),
+    adventure: art.zone(state.currentZone),
+    relics: art.zone(5),
+    shop: art.zone(4),
   };
 
   const canBuild = BUILDINGS.some(
@@ -168,12 +177,19 @@ export function App() {
                     <div className="zone-sub">
                       {hud.enemyIsBoss
                         ? '구역 보스전!'
-                        : `스테이지 ${state.stageInZone} / 5 · 처치 ${hud.stageKills} / ${KILLS_PER_STAGE}`}
+                        : `스테이지 ${state.stageInZone} / ${lastStage(state.difficulty)} · ${nextStage(state) === state.stageInZone ? '반복 사냥 중' : `처치 ${hud.stageKills} / ${KILLS_PER_STAGE}`}`}
                     </div>
                   </div>
-                  <button className="boss-btn" disabled={hud.enemyIsBoss} onClick={actions.challengeBoss}>
-                    <ShieldAlert size={15} /> {hud.enemyIsBoss ? '전투 중' : '보스 도전'}
-                  </button>
+                  {state.bossFailed && (
+                    <button className="boss-btn" onClick={actions.retryBoss}>
+                      <Swords size={15} /> 보스 재도전
+                    </button>
+                  )}
+                </div>
+                {/* A fresh key replays the entrance for every new zone, difficulty and boss */}
+                <div key={`${state.difficulty}-${zone.id}-${hud.enemyIsBoss}`} className={`zone-intro ${hud.enemyIsBoss ? 'boss' : ''}`} aria-hidden="true">
+                  <small>{hud.enemyIsBoss ? '구역 보스 등장' : `${difficultyName(state.difficulty)} · ${zone.id + 1}구역`}</small>
+                  <b>{hud.enemyIsBoss ? hud.enemyName : zone.name}</b>
                 </div>
                 <div className="buff-overlay">
                   {buffTimers.goldRush > 0 && <span className="badge badge-gold">수익 2배 {Math.ceil(buffTimers.goldRush)}초</span>}
@@ -308,8 +324,8 @@ export function App() {
 
             <div className="combat-log" role="log">
               {logs.map((line, i) => (
-                <div key={logs.length - i} style={{ opacity: i === 0 ? 1 : 0.72 }}>
-                  {line}
+                <div key={line.id} style={{ opacity: i === 0 ? 1 : 0.72 }}>
+                  {line.text}
                 </div>
               ))}
             </div>
@@ -325,8 +341,9 @@ export function App() {
               </button>
             ))}
           </nav>
-          <div className="side-body">
+          <div className="side-body" style={{ '--banner': `url(${banner[activeTab]})` } as CSSProperties}>
             <div className="side-head">
+              <GameIcon name={TABS.find((t) => t.id === activeTab)!.icon} size={38} />
               <b>{TABS.find((t) => t.id === activeTab)!.label}</b>
               <button className="icon-btn" aria-label="메뉴 닫기" onClick={() => setMenuOpen(false)}>
                 <X size={20} />
@@ -430,7 +447,7 @@ export function App() {
             <h2>돌아오셨군요, {rank.name}님!</h2>
             <p>
               {Math.floor(offline.seconds / 3600) > 0 && `${Math.floor(offline.seconds / 3600)}시간 `}
-              {Math.floor((offline.seconds % 3600) / 60)}분 동안 길드원들이 타운을 지켰습니다. (최대 8시간)
+              {Math.floor((offline.seconds % 3600) / 60)}분 동안 {zone.id + 1}구역 스테이지 {Math.min(lastStage(state.difficulty), state.stageInZone)}에서 계속 사냥했습니다. (최대 8시간)
             </p>
             <div className="offline-gains">
               <b style={{ color: '#fde047' }}>+{formatNum(offline.gold)} G</b>

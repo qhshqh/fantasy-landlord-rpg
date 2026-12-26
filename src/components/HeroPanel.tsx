@@ -1,5 +1,5 @@
 import React from 'react';
-import { Lock, Plus, RotateCcw } from 'lucide-react';
+import { Lock, RotateCcw } from 'lucide-react';
 import { SKILLS } from '../data/gameData';
 import {
   CLASS_CHANGE_GEMS,
@@ -10,7 +10,7 @@ import {
   SKILL_DMG_PER_LEVEL,
   STAT_RESET_GEMS,
 } from '../data/rpgData';
-import { skillIcon } from '../data/townData';
+import { art, skillIcon } from '../data/townData';
 import type { ClassId, DerivedStats, HeroStat, SaveState } from '../types/game';
 import type { GameActions } from '../useGame';
 import { formatNum } from '../utils/format';
@@ -87,12 +87,11 @@ export const HeroPanel: React.FC<Props> = ({ state, stats, actions }) => {
                 <div className="muted-sm">1점당 {def.desc}</div>
               </div>
               <div className="btn-group">
-                <button className="btn-gold" disabled={state.statPoints < 1} aria-label={`${def.name} 1 올리기`} onClick={() => actions.addStat(key, 1)}>
-                  <Plus size={13} />1
-                </button>
-                <button className="btn-gold" disabled={state.statPoints < 1} aria-label={`${def.name} 10 올리기`} onClick={() => actions.addStat(key, 10)}>
-                  <Plus size={13} />10
-                </button>
+                {[1, 10].map((n) => (
+                  <button key={n} className="btn-gold" disabled={state.statPoints < 1} aria-label={`${def.name} ${n} 올리기`} onClick={() => actions.addStat(key, n)}>
+                    +{n}
+                  </button>
+                ))}
               </div>
             </div>
           );
@@ -114,8 +113,11 @@ export const HeroPanel: React.FC<Props> = ({ state, stats, actions }) => {
           const price = state.heroClass ? CLASS_CHANGE_GEMS : 0;
           return (
             <div key={id} className={`card class-card ${canChoose ? '' : 'locked'}`} style={current ? { borderColor: c.color } : undefined}>
-              <HeroFigure className="class-art" heroClass={id} gear={gearLook(state.equipped)} />
-              <b style={{ color: c.color }}>{c.tierNames.join(' → ')}</b>
+              <div className="class-art">
+                <img src={art.classArt(id)} alt="" loading="lazy" />
+                <b style={{ color: c.color }}>{c.tierNames[0]}</b>
+              </div>
+              <div className="muted-sm">승급: {c.tierNames.slice(1).join(' → ')}</div>
               <div className="muted-sm">{c.desc}</div>
               <div className="ult-line">
                 <b>궁극기 · {c.ultName}</b>
@@ -167,9 +169,17 @@ export const HeroPanel: React.FC<Props> = ({ state, stats, actions }) => {
                     : ` · 레벨당 피해 +${SKILL_DMG_PER_LEVEL * 100}%`}
                 </div>
               </div>
-              <button className="btn-gold" disabled={!known || state.skillPoints < 1 || lv >= MAX_SKILL_LEVEL} onClick={() => actions.addSkill(k.id)}>
-                {lv >= MAX_SKILL_LEVEL ? '최대' : '배우기'}
-              </button>
+              <div className="btn-group">
+                {lv >= MAX_SKILL_LEVEL ? (
+                  <span className="badge badge-gold">최대</span>
+                ) : (
+                  [...new Set([1, Math.min(5, MAX_SKILL_LEVEL - lv)])].map((n) => (
+                    <button key={n} className="btn-gold" disabled={!known || state.skillPoints < n} aria-label={`${k.name} ${n} 올리기`} onClick={() => actions.addSkill(k.id, n)}>
+                      +{n}
+                    </button>
+                  ))
+                )}
+              </div>
             </div>
           );
         })}

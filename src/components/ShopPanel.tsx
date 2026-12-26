@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Clock, Crown, Flame, Gem, PlayCircle, Sparkles, Users, Zap } from 'lucide-react';
+import { Check, Gem, PlayCircle } from 'lucide-react';
 import { NPCS, ZONES } from '../data/gameData';
 import { CHEST_GEMS } from '../data/rpgData';
 import type { AdBoostKind, DerivedStats, SaveState } from '../types/game';
@@ -13,10 +13,10 @@ interface Props {
   actions: GameActions;
 }
 
-const AD_BOOSTS: { kind: AdBoostKind; title: string; desc: string; color: string }[] = [
-  { kind: 'goldRush', title: '황금 러시 (10분)', desc: '모든 건물 월세 & 몬스터 골드 2배', color: '#facc15' },
-  { kind: 'frenzy', title: '전투 광폭화 (10분)', desc: '공격력 +45%, 공격속도 +35%', color: '#fb7185' },
-  { kind: 'freeGems', title: '무료 보석 상자', desc: '보석 +20개 즉시 지급', color: '#38bdf8' },
+const AD_BOOSTS: { kind: AdBoostKind; title: string; desc: string; color: string; icon: string }[] = [
+  { kind: 'goldRush', title: '황금 러시 (10분)', desc: '모든 건물 월세 & 몬스터 골드 2배', color: '#facc15', icon: 'ui-gold' },
+  { kind: 'frenzy', title: '전투 광폭화 (10분)', desc: '공격력 +45%, 공격속도 +35%', color: '#fb7185', icon: 'skill-berserker' },
+  { kind: 'freeGems', title: '무료 보석 상자', desc: '보석 +20개 즉시 지급', color: '#38bdf8', icon: 'ui-gem' },
 ];
 
 export const ShopPanel: React.FC<Props> = ({ state, stats, actions }) => {
@@ -44,7 +44,7 @@ export const ShopPanel: React.FC<Props> = ({ state, stats, actions }) => {
   const warpGold = Math.max(1500, Math.floor(stats.totalRentPerSec * 1800));
 
   return (
-    <div className="list-rows">
+    <div className="list-rows shop">
       {/* 1. Rewarded Ad / Free Daily Boosts */}
       <div className="section-title">
         <span>무료 버프 & 보상 {state.shop.adFree && <span className="badge badge-match">광고 제거 적용 중</span>}</span>
@@ -57,7 +57,8 @@ export const ShopPanel: React.FC<Props> = ({ state, stats, actions }) => {
 
         return (
           <div key={b.kind} className="card row-between">
-            <div>
+            <GameIcon name={b.icon} size={54} />
+            <div className="grow">
               <b style={{ color: b.color }}>{b.title}</b>
               <div className="muted-sm">{b.desc}</div>
             </div>
@@ -89,9 +90,9 @@ export const ShopPanel: React.FC<Props> = ({ state, stats, actions }) => {
       </div>
 
       <div className="card row-between">
-        <div>
+        <GameIcon name="ui-npcs" size={54} />
+        <div className="grow">
           <b className="gold-text">
-            <Users size={14} style={{ verticalAlign: -2, marginRight: 4 }} />
             다종족 영웅 계약서
           </b>
           <div className="muted-sm">미영입 길드원 1명 즉시 영입 (전원 보유 시 만렙이 아닌 길드원 1명 Lv.+1)</div>
@@ -102,9 +103,9 @@ export const ShopPanel: React.FC<Props> = ({ state, stats, actions }) => {
       </div>
 
       <div className="card row-between">
-        <div>
+        <GameIcon name="relic-hourglass" size={54} />
+        <div className="grow">
           <b style={{ color: '#fde047' }}>
-            <Clock size={14} style={{ verticalAlign: -2, marginRight: 4 }} />
             황금 시계 (30분 월세)
           </b>
           <div className="muted-sm">즉시 +{formatNum(warpGold)} G 획득</div>
@@ -115,9 +116,9 @@ export const ShopPanel: React.FC<Props> = ({ state, stats, actions }) => {
       </div>
 
       <div className="card row-between">
-        <div>
+        <GameIcon name="ui-chest" size={54} />
+        <div className="grow">
           <b style={{ color: '#c084fc' }}>
-            <Sparkles size={14} style={{ verticalAlign: -2, marginRight: 4 }} />
             고급 장비 보급 상자
           </b>
           <div className="muted-sm">희귀~전설 등급 장비 1개 즉시 획득</div>
@@ -137,9 +138,9 @@ export const ShopPanel: React.FC<Props> = ({ state, stats, actions }) => {
         className="card row-between"
         style={{ borderColor: state.shop.monthlyPass ? 'rgba(52,211,153,0.55)' : 'var(--gold)' }}
       >
-        <div>
+        <GameIcon name="relic-seal" size={54} />
+        <div className="grow">
           <b style={{ color: '#6ee7b7' }}>
-            <Zap size={14} style={{ verticalAlign: -2, marginRight: 4 }} />
             건물주 편의 정액권 (30일)
           </b>
           <div className="muted-sm">
@@ -164,9 +165,9 @@ export const ShopPanel: React.FC<Props> = ({ state, stats, actions }) => {
       </div>
 
       <div className="card row-between" style={{ borderColor: state.shop.adFree ? 'rgba(52,211,153,0.5)' : 'var(--border-gold)' }}>
-        <div>
+        <GameIcon name="relic-crown" size={54} />
+        <div className="grow">
           <b className="gold-text">
-            <Crown size={14} style={{ verticalAlign: -2, marginRight: 4 }} />
             광고 제거 영구 패스
           </b>
           <div className="muted-sm">모든 광고 보상 즉시 수령 · 영구 월세 +15% · 보석 +100</div>
@@ -183,9 +184,9 @@ export const ShopPanel: React.FC<Props> = ({ state, stats, actions }) => {
       </div>
 
       <div className="card row-between">
-        <div>
+        <GameIcon name="ui-hero" size={54} />
+        <div className="grow">
           <b style={{ color: '#fb923c' }}>
-            <Flame size={14} style={{ verticalAlign: -2, marginRight: 4 }} />
             초보 건물주 스타터 팩 (1회)
           </b>
           <div className="muted-sm">보석 +300 · 초기 자금 지원 · 영구 공격력 +20%</div>

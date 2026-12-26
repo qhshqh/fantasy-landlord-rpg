@@ -63,6 +63,10 @@ export function getEquipTierName(slot: EquipSlot, level: number): string {
   return tiers[idx];
 }
 
+/** Total price of the next levels bought in one go. */
+export const bulkCost = (costAt: (level: number) => number, level: number, levels: number): number =>
+  Array.from({ length: levels }, (_, i) => costAt(level + i)).reduce((sum, cost) => sum + cost, 0);
+
 export function getNpcUpgradeCost(baseRecruitCost: number, level: number): number {
   return Math.floor(baseRecruitCost * 0.75 * Math.pow(1.45, level - 1));
 }
@@ -143,15 +147,7 @@ export function computeDerivedStats(
   }
 
   // NPC bonuses (active when recruited; 1.5x when assigned to preferred building; grows with NPC level)
-  const buildingRentBonusPct: Record<BuildingId, number> = {
-    shanty: 0,
-    tavern: 0,
-    forge: 0,
-    alchemy: 0,
-    bank: 0,
-    spire: 0,
-    citadel: 0,
-  };
+  const buildingRentBonusPct = Object.fromEntries(BUILDINGS.map((b) => [b.id, 0])) as Record<BuildingId, number>;
 
   for (const npc of NPCS) {
     const st = state.npcs[npc.id];

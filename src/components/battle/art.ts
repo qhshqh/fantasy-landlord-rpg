@@ -1,6 +1,14 @@
 import type { BattleSnapshot } from '../../types/game';
+import type { Beat } from './motion';
 
-export type Scene = Readonly<BattleSnapshot>;
+/** A game snapshot plus the smooth clocks the picture runs on. */
+export type Scene = Readonly<BattleSnapshot> & {
+  hero: Beat;
+  heroHurt: Beat;
+  enemy: Beat;
+  enemyHurt: Beat;
+  allies: Beat[];
+};
 export type Ctx = CanvasRenderingContext2D;
 export const ink = '#101324';
 export const gold = '#ffcf65';

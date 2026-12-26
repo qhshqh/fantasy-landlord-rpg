@@ -1,0 +1,135 @@
+/* The relic summoning, full screen: a charging circle, a burst, then cards that turn over. */
+.summon {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--rare) 34%, #1a1440), #0b0a1e 58%, #04040c);
+  animation: summonIn 0.25s ease-out;
+}
+.summon.charging { animation: summonIn 0.25s ease-out, summonShake 0.09s linear 0.95s 6 alternate; }
+@keyframes summonIn { from { opacity: 0; } }
+@keyframes summonShake { from { transform: translate(-3px, 2px); } to { transform: translate(3px, -2px); } }
+
+.summon-rays {
+  position: absolute;
+  top: 42%;
+  left: 50%;
+  width: 190vmax;
+  height: 190vmax;
+  margin: -95vmax 0 0 -95vmax;
+  background: repeating-conic-gradient(color-mix(in srgb, var(--rare) 42%, transparent) 0 5deg, transparent 5deg 15deg);
+  mask-image: radial-gradient(circle, #000 4%, transparent 40%);
+  opacity: 0;
+}
+.summon.burst .summon-rays { opacity: 0.35; animation: summonSpin 40s linear infinite; }
+.summon.burst.epic .summon-rays { opacity: 0.55; }
+.summon.burst.legendary .summon-rays { opacity: 0.85; animation-duration: 22s; }
+@keyframes summonSpin { to { transform: rotate(1turn); } }
+
+.summon-circle { position: relative; display: grid; width: 270px; height: 270px; place-items: center; margin-bottom: 8vh; animation: summonGather 1.5s cubic-bezier(0.6, 0, 0.9, 0.5) both; }
+@keyframes summonGather { from { transform: scale(0.72); } 88% { transform: scale(1.06); } to { transform: scale(1.5); filter: brightness(3); } }
+.summon-circle::before {
+  content: '';
+  position: absolute;
+  inset: 40px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff, var(--rare) 34%, transparent 70%);
+  animation: summonCore 1.5s ease-in both;
+}
+@keyframes summonCore { from { opacity: 0.1; transform: scale(0.4); } to { opacity: 0.95; transform: scale(1.3); } }
+.summon-circle .game-icon { position: relative; filter: drop-shadow(0 0 16px var(--rare)); }
+.summon-circle i { position: absolute; inset: 0; border: 2px solid var(--rare); border-radius: 50%; box-shadow: 0 0 18px var(--rare), inset 0 0 18px var(--rare); animation: summonSpin 2.4s linear infinite; }
+/* Rune marks: evenly spaced ticks cut into the ring */
+.summon-circle i::after {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(var(--rare) 0 3deg, transparent 3deg 15deg);
+  mask-image: radial-gradient(closest-side, transparent 86%, #000 87%);
+}
+.summon-circle i:nth-of-type(2) { inset: 34px; border-style: dashed; animation-direction: reverse; animation-duration: 1.7s; }
+.summon-circle i:nth-of-type(3) { inset: 16px; border-width: 1px; border-radius: 26%; animation-duration: 3.2s; }
+.summon-circle span {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 34px;
+  height: 3px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #fff, var(--rare) 40%, transparent);
+  transform: rotate(var(--turn)) translateX(260px);
+  opacity: 0;
+  animation: summonSpark 0.75s ease-in var(--wait) infinite;
+}
+@keyframes summonSpark { 30% { opacity: 1; } to { opacity: 0.9; transform: rotate(var(--turn)) translateX(26px); } }
+
+.summon-flash { position: absolute; inset: 0; z-index: 3; background: radial-gradient(circle at 50% 42%, #fff 30%, var(--rare)); opacity: 0; pointer-events: none; animation: summonFlash 0.6s ease-out; }
+@keyframes summonFlash { from { opacity: 1; } }
+
+.summon-cards { position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 9px; width: min(100%, 560px); margin: 0; padding: 0 10px 5vh; list-style: none; perspective: 900px; }
+.summon-card { position: relative; width: clamp(66px, 21.4vw, 100px); aspect-ratio: 0.66; animation: summonDeal 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.2) calc(var(--i) * 28ms) both; }
+.summon-cards.single .summon-card { width: 216px; }
+@keyframes summonDeal { from { opacity: 0; transform: translateY(90px) scale(0.5) rotate(12deg); } }
+.summon-back, .summon-front { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 13px; }
+.summon-back { background: repeating-linear-gradient(45deg, #232a56 0 8px, #1b2148 8px 16px); border: 2px solid #b8872f; box-shadow: inset 0 0 0 3px #12163a, inset 0 0 0 4px rgba(255, 207, 94, 0.5), 0 6px 14px rgba(0, 0, 0, 0.6); }
+.summon-card.up .summon-back { visibility: hidden; }
+.summon-front {
+  gap: 4px;
+  padding: 7px 4px;
+  text-align: center;
+  color: #fff;
+  background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--rare) 75%, #fff 6%), color-mix(in srgb, var(--rare) 30%, #12142c) 52%, #0f1228);
+  border: 2px solid var(--rare);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  animation: summonTurn 0.34s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+@keyframes summonTurn { from { transform: rotateY(-95deg) scale(1.18); filter: brightness(2.4); } }
+.summon-front small { font-size: 0.62rem; font-weight: 700; opacity: 0.85; }
+.summon-front b { font-size: 0.7rem; line-height: 1.2; word-break: keep-all; }
+.summon-front em { padding: 1px 7px; font-size: 0.64rem; font-style: normal; font-weight: 900; color: #ffe49c; background: rgba(8, 9, 22, 0.72); border-radius: 99px; }
+.summon-front em.new { color: #06281a; background: #5eead4; }
+.summon-front .game-icon { filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.6)); }
+.single .summon-front { gap: 12px; }
+.single .summon-front small { font-size: 0.95rem; }
+.single .summon-front b { font-family: var(--font-title); font-size: 1.4rem; font-weight: 400; }
+.single .summon-front em { padding: 4px 16px; font-size: 0.95rem; }
+
+/* Epic and better cards throw a ring of light and keep glowing; legendary ones shine across */
+.summon-card.up:is(.epic, .legendary)::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  border-radius: 20px;
+  border: 3px solid var(--rare);
+  pointer-events: none;
+  opacity: 0;
+  animation: summonRing 0.7s ease-out;
+}
+@keyframes summonRing { from { opacity: 1; transform: scale(0.8); } to { opacity: 0; transform: scale(1.9); } }
+.summon-card.up.epic .summon-front { box-shadow: 0 0 20px var(--rare), inset 0 1px 0 rgba(255, 255, 255, 0.5); }
+.summon-card.up.legendary { z-index: 2; }
+.summon-card.up.legendary .summon-front { box-shadow: 0 0 34px var(--rare), 0 0 9px #fff, inset 0 1px 0 #fff; }
+.summon-card.up.legendary .summon-front::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 11px;
+  background: linear-gradient(115deg, transparent 38%, rgba(255, 252, 225, 0.85) 50%, transparent 62%) no-repeat -120% 0 / 220% 100%;
+  animation: gleam 2.2s ease-in-out infinite;
+}
+
+.summon-foot { position: absolute; bottom: calc(5vh + env(safe-area-inset-bottom)); z-index: 4; display: flex; gap: 10px; font-size: 0.82rem; color: rgba(255, 255, 255, 0.7); }
+.summon-foot button { min-width: 128px; min-height: 48px; justify-content: center; font-size: 1rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .summon-card.up.legendary .summon-front::after { display: none; }
+}

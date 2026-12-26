@@ -94,8 +94,9 @@ export function effects(c:Ctx,s:Scene,calm:boolean, cam: Camera) {
         burst(c,p,color,15);
         break;
       case 'hit':
-        c.scale(.55,.55);
-        burst(c,p,color,6);
+        if(p<.35) oval(c,0,0,30*(1-p),24*(1-p),white);
+        c.scale(.8,.8);
+        burst(c,p,color,10);
         break;
     }
     if(!calm && fx.kind!=='meteor') glow(c,0,0,36,color,.45);

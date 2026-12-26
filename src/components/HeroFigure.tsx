@@ -1,11 +1,12 @@
 import { useEffect, useRef } from 'react';
 import type { ClassId, Gear } from '../types/game';
-import { heroSprite, type Pose } from './battle/heroSprite';
+import type { HeroPose } from '../data/heroRig';
+import { heroSprite } from './battle/heroSprite';
 
 interface HeroFigureProps {
   heroClass: ClassId | null;
   gear: Gear;
-  pose?: Pose;
+  pose?: HeroPose;
   className?: string;
 }
 

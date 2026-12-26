@@ -1,3 +1,5 @@
+import type { Rarity } from '../types/game';
+
 class SoundManager {
   private ctx: AudioContext | null = null;
   public muted = false;
@@ -38,6 +40,84 @@ class SoundManager {
     gain.connect(ctx.destination);
     osc.start(now);
     osc.stop(now + duration);
+  }
+
+  /** Filtered noise sweeping from one pitch to another: wind while it rises, an explosion while it falls. */
+  private playNoise(from: number, to: number, duration: number, gainVal: number, rising = false): AudioNode | null {
+    const ctx = this.ensureCtx();
+    if (!ctx) return null;
+    const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * duration), ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    const now = ctx.currentTime;
+    const source = ctx.createBufferSource();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+    source.buffer = buffer;
+    filter.type = 'bandpass';
+    filter.Q.value = 1.2;
+    filter.frequency.setValueAtTime(from, now);
+    filter.frequency.exponentialRampToValueAtTime(to, now + duration);
+    gain.gain.setValueAtTime(rising ? 0.001 : gainVal, now);
+    gain.gain.exponentialRampToValueAtTime(rising ? gainVal : 0.001, now + duration);
+    source.connect(filter).connect(gain).connect(ctx.destination);
+    source.start(now);
+    return gain;
+  }
+
+  private charge: AudioNode[] = [];
+
+  /** Light gathering: wind and a chord that climb together until the burst. */
+  summonCharge(seconds: number) {
+    this.stopSummon();
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const swell = ctx.createGain();
+    swell.gain.setValueAtTime(0.001, now);
+    swell.gain.exponentialRampToValueAtTime(0.07, now + seconds);
+    swell.connect(ctx.destination);
+    for (const freq of [110, 164.8, 220, 329.6]) {
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(freq * 3, now + seconds);
+      osc.connect(swell);
+      osc.start(now);
+      osc.stop(now + seconds);
+    }
+    const wind = this.playNoise(300, 5000, seconds, 0.12, true);
+    this.charge = wind ? [swell, wind] : [swell];
+  }
+
+  stopSummon() {
+    this.charge.forEach((node) => node.disconnect());
+    this.charge = [];
+  }
+
+  summonBurst() {
+    this.stopSummon();
+    this.playTone(150, 32, 0.7, 'sine', 0.24);
+    this.playNoise(4000, 160, 0.6, 0.2);
+    [1046, 1568, 2093].forEach((n, i) => this.playTone(n, n, 0.6, 'sine', 0.035, 0.04 + i * 0.05));
+  }
+
+  /** The better the relic, the longer and fuller its fanfare. */
+  reveal(rarity: Rarity) {
+    if (rarity === 'common') {
+      this.playTone(700, 900, 0.09, 'triangle', 0.06);
+      return;
+    }
+    if (rarity === 'rare') {
+      [784, 1175].forEach((n, i) => this.playTone(n, n * 1.01, 0.22, 'triangle', 0.07, i * 0.07));
+      return;
+    }
+    const grand = rarity === 'legendary';
+    const notes = grand ? [523, 659, 784, 1046, 1318, 1568, 2093] : [587, 740, 880, 1175];
+    this.playTone(grand ? 110 : 160, 40, grand ? 0.9 : 0.4, 'sine', 0.2);
+    this.playNoise(grand ? 6000 : 3000, 300, grand ? 0.9 : 0.4, 0.1);
+    notes.forEach((n, i) => this.playTone(n, n * 1.005, grand ? 0.75 : 0.4, 'triangle', 0.07, i * 0.075));
+    if (grand) [523, 659, 784].forEach((n) => this.playTone(n, n, 1.3, 'sine', 0.06, 0.55));
   }
 
   coin() {

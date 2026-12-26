@@ -27,7 +27,7 @@ export const OFFLINE_MAX_SEC = 8 * 3600;
 export const CODEX_STEPS = [10, 50, 200];
 export const ZONES_PER_DIFFICULTY = 6;
 
-export const DIFFICULTY_NAMES = ['보통', '악몽', '지옥', '신화'];
+export const DIFFICULTY_NAMES = ['보통', '어려움', '악몽', '지옥', '신화'];
 export const difficultyName = (d: number) =>
   DIFFICULTY_NAMES[d] ?? `신화 ${d - DIFFICULTY_NAMES.length + 2}`;
 

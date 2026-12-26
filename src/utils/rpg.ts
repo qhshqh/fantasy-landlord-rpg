@@ -5,6 +5,7 @@ import {
   BOUNTIES,
   BOUNTY_SLOTS,
   CLASS_LEVELS,
+  difficultyName,
   DROP_WEIGHTS,
   ELITES,
   INVENTORY_MAX,
@@ -33,6 +34,7 @@ import type {
   Goal,
   Item,
   MonsterDef,
+  Place,
   Rarity,
   SaveState,
 } from '../types/game';
@@ -43,13 +45,23 @@ type Rng = () => number;
 const DIFFICULTY_HP = 12000;
 const DIFFICULTY_ATK = 890;
 const DIFFICULTY_GOLD = 10000;
-// Heroes grow faster than the zone table alone, so every world adds this much on top.
-const HP_RAMP = 2.8;
-const ATK_RAMP = 1.4;
+// Heroes outgrow the zone table early on, so each of the first worlds adds this much on top.
+// Levels come slower afterwards, so the extra growth stops there.
+const RAMP_WORLDS = 8;
+const HP_RAMP = 3;
+const ATK_RAMP = 1.7;
 export const KILLS_PER_STAGE = 8;
+/** Stages before the zone boss, per difficulty; the last entry covers everything above. */
+const STAGES = [30, 40, 50];
+// How much stronger the last stage of a zone is than its first. Growth is even, so no stage is a wall.
+const STAGE_HP = 14;
+const STAGE_ATK = 2.5;
+const STAGE_GOLD = 2;
+const STAGE_XP = 1.5;
 const HP_BASE = 3;
 const ATK_BASE = 0.8;
-const BOSS_HP = 20;
+const BOSS_HP = 330;
+const BOSS_ATK = 3;
 const ELITE_CHANCE = 0.12;
 const XP_GROWTH = 2.3;
 const BASE_DROP_CHANCE = 0.09;
@@ -74,9 +86,25 @@ export interface Enemy {
 
 export const worldPower = (difficulty: number, zone: number) => difficulty * ZONES_PER_DIFFICULTY + zone;
 
-/** Zones, buildings and NPCs stay open once a difficulty has been cleared. */
 export const isZoneUnlocked = (s: SaveState, zone: number) => zone <= s.maxUnlockedZone;
-export const isContentUnlocked = (s: SaveState, zone: number) => s.difficulty > 0 || zone <= s.maxUnlockedZone;
+/** Buildings and guild members open by the furthest world ever reached, so going back never closes them. */
+export const isContentUnlocked = (s: SaveState, world: number): boolean =>
+  world <= Math.max(worldPower(s.difficulty, s.maxUnlockedZone), ...Object.entries(s.places).map(([d, p]) => worldPower(Number(d), p.maxUnlockedZone)));
+/** e.g. "[어려움] 고블린 게이트", the place that opens a building. */
+export const worldName = (world: number): string => {
+  const difficulty = Math.floor(world / ZONES_PER_DIFFICULTY);
+  return `${difficulty > 0 ? `[${difficultyName(difficulty)}] ` : ''}${ZONES[world % ZONES_PER_DIFFICULTY].name}`;
+};
+
+export const lastStage = (difficulty: number): number => STAGES[Math.min(difficulty, STAGES.length - 1)];
+/** The boss waits right after the last stage. */
+export const bossStage = (difficulty: number): number => lastStage(difficulty) + 1;
+const canRaiseDifficulty = (s: SaveState): boolean => s.bossesDefeated.includes(ZONES.length - 1);
+/** Every difficulty the player has reached, lowest first. */
+export function openDifficulties(s: SaveState): number[] {
+  const highest = Math.max(s.difficulty + (canRaiseDifficulty(s) ? 1 : 0), ...Object.keys(s.places).map(Number));
+  return Array.from({ length: highest + 1 }, (_, d) => d);
+}
 
 export function createEnemy(
   zoneId: number,
@@ -87,7 +115,9 @@ export function createEnemy(
 ): Enemy {
   const zone = ZONES[zoneId] ?? ZONES[0];
   const power = worldPower(difficulty, zoneId);
-  const isBoss = stage >= 6;
+  const ramps = Math.min(power, RAMP_WORLDS);
+  const isBoss = stage > lastStage(difficulty);
+  const depth = Math.min(1, (stage - 1) / (lastStage(difficulty) - 1)); // 0 at the first stage, 1 at the last
   const def = isBoss ? zone.boss : zone.monsters[Math.floor(rng() * zone.monsters.length)];
   const prefixes = Object.keys(ELITES) as ElitePrefix[];
   const elite =
@@ -96,16 +126,16 @@ export function createEnemy(
       : null;
   const e = elite ? ELITES[elite] : { name: '', hp: 1, atk: 1, gold: 1, speed: 1 };
   const maxHp = Math.floor(
-    zone.baseHp * HP_BASE * (isBoss ? BOSS_HP : 1 + (stage - 1) * 0.24) * e.hp * Math.pow(DIFFICULTY_HP, difficulty) * Math.pow(HP_RAMP, power)
+    zone.baseHp * HP_BASE * (isBoss ? BOSS_HP : STAGE_HP ** depth) * e.hp * Math.pow(DIFFICULTY_HP, difficulty) * Math.pow(HP_RAMP, ramps)
   );
   return {
     def,
     name: elite ? `${e.name} ${def.name}` : def.name,
     hp: maxHp,
     maxHp,
-    atk: Math.floor(zone.baseAtk * ATK_BASE * (isBoss ? 1.85 : 1 + (stage - 1) * 0.14) * e.atk * Math.pow(DIFFICULTY_ATK, difficulty) * Math.pow(ATK_RAMP, power)),
-    gold: Math.floor(zone.baseGold * (isBoss ? 5.5 : 1 + (stage - 1) * 0.2) * e.gold * Math.pow(DIFFICULTY_GOLD, difficulty)),
-    xp: 6 * Math.pow(XP_GROWTH, power) * (isBoss ? 8 : elite ? 3 : 1 + (stage - 1) * 0.1),
+    atk: Math.floor(zone.baseAtk * ATK_BASE * (isBoss ? BOSS_ATK : STAGE_ATK ** depth) * e.atk * Math.pow(DIFFICULTY_ATK, difficulty) * Math.pow(ATK_RAMP, ramps)),
+    gold: Math.floor(zone.baseGold * (isBoss ? 5.5 : STAGE_GOLD ** depth) * e.gold * Math.pow(DIFFICULTY_GOLD, difficulty)),
+    xp: 6 * Math.pow(XP_GROWTH, power) * (isBoss ? 8 : elite ? 3 : STAGE_XP ** depth),
     isBoss,
     elite,
     speed: (isBoss ? 0.75 : 0.55) * e.speed,
@@ -115,6 +145,56 @@ export function createEnemy(
     burnTime: 0,
     burnDps: 0,
   };
+}
+
+/** Where the hunt goes once a stage is cleared. A lost boss fight waits for the player to ask for a rematch. */
+export function nextStage(s: Pick<SaveState, 'stageInZone' | 'autoAdvance' | 'bossFailed' | 'difficulty'>): number {
+  const last = lastStage(s.difficulty);
+  if (!s.autoAdvance) return s.stageInZone;
+  return s.stageInZone < last ? s.stageInZone + 1 : s.bossFailed ? last : bossStage(s.difficulty);
+}
+
+/** Where a beaten hero regroups: one stage back, so a stage that is too hard never traps the hunt. */
+export const retreatStage = (s: Pick<SaveState, 'stageInZone' | 'difficulty'>): number =>
+  Math.min(lastStage(s.difficulty), Math.max(1, s.stageInZone - 1));
+
+/** What changes when the hunt moves to another difficulty, or null when that is not open. Each one keeps its own progress. */
+export function switchDifficulty(s: SaveState, next: number): (Place & Pick<SaveState, 'difficulty' | 'places'>) | null {
+  if (next === s.difficulty || !openDifficulties(s).includes(next)) return null;
+  const { currentZone, maxUnlockedZone, stageInZone, bossesDefeated, bossFailed } = s;
+  const isNew = next > s.difficulty;
+  const zone = isNew ? 0 : ZONES.length - 1;
+  // Saves from before progress was kept have no place for a lower difficulty, but it was cleared
+  const start: Place = {
+    currentZone: zone,
+    maxUnlockedZone: zone,
+    stageInZone: 1,
+    bossesDefeated: isNew ? [] : ZONES.map((z) => z.id),
+    bossFailed: false,
+  };
+  const places = { ...s.places, [s.difficulty]: { currentZone, maxUnlockedZone, stageInZone, bossesDefeated, bossFailed } };
+  return { ...(s.places[next] ?? start), difficulty: next, places };
+}
+
+/** Stages in all the difficulties before this one. */
+const stagesBefore = (difficulty: number): number =>
+  ZONES_PER_DIFFICULTY *
+  (STAGES.slice(0, difficulty).reduce((sum, n) => sum + n, 0) + Math.max(0, difficulty - STAGES.length) * STAGES[STAGES.length - 1]);
+
+/** Stages cleared from the very start of the game up to where the player stands: the ranking score. */
+export function stageProgress(s: SaveState): number {
+  const last = lastStage(s.difficulty);
+  const zones = Math.max(s.maxUnlockedZone, ...s.bossesDefeated.map((z) => z + 1));
+  return stagesBefore(s.difficulty) + Math.max(zones * last, s.currentZone * last + Math.min(last, s.stageInZone - 1));
+}
+
+/** Reads a stageProgress number back as the stage being played, e.g. "악몽 3-12" for zone 3, stage 12. */
+export function stageLabel(progress: number): string {
+  let difficulty = 0;
+  while (stagesBefore(difficulty + 1) <= progress) difficulty++;
+  const at = progress - stagesBefore(difficulty);
+  const last = lastStage(difficulty);
+  return `${difficultyName(difficulty)} ${Math.floor(at / last) + 1}-${(at % last) + 1}`;
 }
 
 /* ---------- Experience ---------- */
@@ -231,7 +311,7 @@ export const isUpgrade = (s: SaveState, item: Item) => {
 /** Adds a found item; sells it instead when auto-sell applies or the bag is full. */
 export function addItem(s: SaveState, item: Item): { state: SaveState; sold: 'auto' | 'full' | null } {
   const next = { ...s, itemsFound: s.itemsFound + 1 };
-  const limit = { off: -1, common: 0, rare: 1 }[s.autoSell];
+  const limit = RARITY_ORDER.indexOf(s.autoSell as Rarity); // -1 when off
   const auto = RARITY_ORDER.indexOf(item.rarity) <= limit && !isUpgrade(s, item);
   const full = s.inventory.length >= INVENTORY_MAX;
   if (auto || full) return { state: addGold(next, sellPrice(item)), sold: auto ? 'auto' : 'full' };
@@ -369,7 +449,8 @@ export function offlineReward(s: SaveState, stats: DerivedStats, now: number): O
   if (!s.lastSeen) return null;
   const seconds = Math.min(OFFLINE_MAX_SEC, (now - s.lastSeen) / 1000);
   if (seconds < 60) return null;
-  const foe = createEnemy(s.currentZone, 1, s.difficulty, false, () => 0);
+  // Nobody advances while the player is away: the party keeps hunting the stage it was left on.
+  const foe = createEnemy(s.currentZone, Math.min(lastStage(s.difficulty), s.stageInZone), s.difficulty, false, () => 0.5);
   const dps = stats.atk * stats.atkSpeed * (1 + (stats.critRate / 100) * (stats.critDmg / 100 - 1));
   // Half speed while away; 2s between fights keeps strong heroes from farming thousands per minute.
   const kills = (seconds / (foe.maxHp / dps + 2)) * 0.5;
@@ -393,6 +474,19 @@ const isItem = (i: unknown): i is Item => {
     Array.isArray(it.affixes)
   );
 };
+
+function readPlace(raw: Partial<Place>, difficulty: number): Place {
+  const maxUnlockedZone = Math.min(ZONES.length - 1, Math.floor(num(raw.maxUnlockedZone, 0)));
+  const stageInZone = Math.min(bossStage(difficulty), Math.max(1, Math.floor(num(raw.stageInZone, 1))));
+  return {
+    maxUnlockedZone,
+    currentZone: Math.min(maxUnlockedZone, Math.floor(num(raw.currentZone, 0))),
+    stageInZone,
+    bossesDefeated: Array.isArray(raw.bossesDefeated) ? raw.bossesDefeated.filter((z) => ZONES.some((d) => d.id === z)) : [],
+    // Saves from when a zone had only 5 stages may stop mid-zone with a lost boss
+    bossFailed: raw.bossFailed === true && stageInZone === lastStage(difficulty),
+  };
+}
 
 /** Merges any older or damaged save with today's defaults. Saves from before hero levels get a head start. */
 export function migrateSave(raw: Partial<SaveState>): SaveState {
@@ -427,8 +521,11 @@ export function migrateSave(raw: Partial<SaveState>): SaveState {
   s.gems = num(raw.gems, 0);
   s.heroXp = num(raw.heroXp, 0);
   s.difficulty = Math.floor(num(raw.difficulty, 0));
-  s.maxUnlockedZone = Math.min(ZONES.length - 1, Math.floor(num(raw.maxUnlockedZone, 0)));
-  s.currentZone = Math.min(s.maxUnlockedZone, Math.floor(num(raw.currentZone, 0)));
+  Object.assign(s, readPlace(raw, s.difficulty));
+  s.places = Object.fromEntries(
+    Object.entries(raw.places ?? {}).flatMap(([d, p]) => (p && num(Number(d), -1) >= 0 ? [[d, readPlace(p, Number(d))]] : []))
+  );
+  s.bestProgress = Math.max(Math.floor(num(raw.bestProgress, 0)), stageProgress(s));
 
   if (raw.heroLevel === undefined) {
     const levels = s.maxUnlockedZone * 8;

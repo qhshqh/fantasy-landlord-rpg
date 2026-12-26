@@ -1,16 +1,18 @@
-import React, { useState } from 'react';
-import { ArrowUpCircle, Hammer, Lock, MapPin, Swords, UserPlus, X } from 'lucide-react';
+import React, { useState, type CSSProperties } from 'react';
+import { Hammer, Lock, MapPin, Swords, UserPlus, X } from 'lucide-react';
 import { BUILDINGS, NPCS, RACES, RARITY_META, ZONES } from '../data/gameData';
 import { PARTY_MAX } from '../data/rpgData';
+import { art } from '../data/townData';
 import type { BuildingId, RaceId, SaveState } from '../types/game';
 import { formatNum, getBuildingUnlockedSlots, getNpcMaxLevel, getNpcUpgradeCost, npcBonusText } from '../utils/format';
 import { isContentUnlocked } from '../utils/rpg';
+import { LevelButtons } from './LevelButtons';
 import { NpcPortrait } from './NpcPortrait';
 
 interface NpcGuildPanelProps {
   state: SaveState;
   onRecruitNpc: (npcId: string) => void;
-  onUpgradeNpc: (npcId: string) => void;
+  onUpgradeNpc: (npcId: string, levels: number) => void;
   onToggleParty: (npcId: string) => void;
   onAutoParty: () => void;
   onAssignNpc: (npcId: string, target: BuildingId | null) => void;
@@ -40,24 +42,21 @@ export const NpcGuildPanel: React.FC<NpcGuildPanelProps> = ({
   return (
     <>
       {/* Summary & Auto-Party */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-        <div style={{ fontSize: '0.8rem', color: '#fde68a', fontWeight: 700 }}>
-          길드원 {recruitedCount} / {NPCS.length}명 · 출전 {state.party.length} / {PARTY_MAX}명
+      <div className="row-between">
+        <div className="tally">
+          <span>길드원 <b>{recruitedCount}</b> / {NPCS.length}</span>
+          <span>출전 <b>{state.party.length}</b> / {PARTY_MAX}</span>
         </div>
         <button className="btn-gold" disabled={recruitedCount === 0} onClick={onAutoParty}>
-          <Swords size={14} /> 자동 출전 (최고 스펙)
+          <Swords size={14} /> 자동 출전
         </button>
       </div>
 
       {/* Race Filter */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+      <div className="chips">
         <button
-          className="btn-outline"
-          style={
-            raceFilter === 'all'
-              ? { borderColor: 'var(--gold)', color: 'var(--gold)', background: 'rgba(240,196,92,0.12)' }
-              : undefined
-          }
+          className="chip"
+          aria-pressed={raceFilter === 'all'}
           onClick={() => setRaceFilter('all')}
         >
           전체
@@ -65,12 +64,9 @@ export const NpcGuildPanel: React.FC<NpcGuildPanelProps> = ({
         {(Object.keys(RACES) as RaceId[]).map((r) => (
           <button
             key={r}
-            className="btn-outline"
-            style={
-              raceFilter === r
-                ? { borderColor: RACES[r].color, color: RACES[r].color, background: `${RACES[r].color}20` }
-                : undefined
-            }
+            className="chip"
+            aria-pressed={raceFilter === r}
+            style={{ '--chip': RACES[r].color } as CSSProperties}
             onClick={() => setRaceFilter(r)}
           >
             {RACES[r].name}
@@ -86,21 +82,23 @@ export const NpcGuildPanel: React.FC<NpcGuildPanelProps> = ({
           const race = RACES[n.race];
           const rarity = RARITY_META[n.rarity];
           const inParty = state.party.includes(n.id);
+          const canRecruit = unlocked && !nState.recruited && state.gold >= n.recruitCost;
           const isMatched = nState?.assignedBuilding === n.preferredBuilding;
 
           return (
             <button
               key={n.id}
-              className={`npc-tile ${!unlocked ? 'locked' : ''} ${nState?.recruited ? 'owned' : ''}`}
-              style={{ borderColor: nState?.recruited ? `${rarity.color}99` : undefined }}
+              className={`npc-tile ${!unlocked ? 'locked' : ''} ${nState.recruited ? '' : 'stranger'}`}
+              style={{ '--rare': rarity.color } as CSSProperties}
               onClick={() => setSelectedId(n.id)}
             >
               <div className="npc-tile-badges">
                 {inParty && <span className="badge badge-match">출전</span>}
                 {isMatched && <span className="badge badge-gold">천직</span>}
+                {canRecruit && <span className="badge badge-recruit">영입 가능</span>}
                 {!unlocked && <Lock size={12} color="#fca5a5" />}
               </div>
-              <NpcPortrait race={n.race} npcId={n.id} size={54} />
+              <img src={art.npc(n.id)} alt="" loading="lazy" draggable={false} />
               <div className="npc-tile-name">{n.name}</div>
               <div className="npc-tile-sub" style={{ color: race.color }}>
                 {race.name} · <span style={{ color: rarity.color }}>{rarity.label}</span>
@@ -128,7 +126,6 @@ export const NpcGuildPanel: React.FC<NpcGuildPanelProps> = ({
         const assignedBuilding = nState.assignedBuilding
           ? BUILDINGS.find((b) => b.id === nState.assignedBuilding)
           : null;
-        const upgCost = getNpcUpgradeCost(n.recruitCost, nState.level);
         const maxLevel = getNpcMaxLevel(n);
         const maxed = nState.level >= maxLevel;
         const inParty = state.party.includes(n.id);
@@ -208,14 +205,11 @@ export const NpcGuildPanel: React.FC<NpcGuildPanelProps> = ({
                 </button>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <button
-                    className="btn-gold wide"
-                    disabled={maxed || state.gold < upgCost}
-                    onClick={() => onUpgradeNpc(n.id)}
-                  >
-                    <ArrowUpCircle size={15} />{' '}
-                    {maxed ? `만렙 달성 (Lv.${maxLevel})` : `레벨업 (Lv.${nState.level} → ${nState.level + 1}) · ${formatNum(upgCost)} G`}
-                  </button>
+                  {maxed ? (
+                    <button className="btn-gold wide" disabled>만렙 달성 (Lv.{maxLevel})</button>
+                  ) : (
+                    <LevelButtons label="레벨" level={nState.level} max={maxLevel} gold={state.gold} costAt={(l) => getNpcUpgradeCost(n.recruitCost, l)} onUp={(levels) => onUpgradeNpc(n.id, levels)} />
+                  )}
                   <div className="btn-group">
                     <button
                       className={`auto-toggle ${inParty ? 'active' : ''}`}

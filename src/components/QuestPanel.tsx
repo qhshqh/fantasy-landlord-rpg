@@ -31,6 +31,10 @@ export const QuestPanel: React.FC<{ state: SaveState; actions: GameActions }> = 
   const quest = QUESTS[state.questIndex];
   const reward = mainQuestReward(state);
   const bounty = bountyReward(state);
+  // Ready to claim first, finished last
+  const achievements = ACHIEVEMENTS.map((a) => ({ ...a, next: nextAchievementTier(state, a.id) }))
+    .map((a) => ({ ...a, order: a.next?.ready ? 0 : a.next ? 1 : 2 }))
+    .sort((a, b) => a.order - b.order);
 
   return (
     <>
@@ -92,13 +96,13 @@ export const QuestPanel: React.FC<{ state: SaveState; actions: GameActions }> = 
         <span>업적</span>
         <span className="muted-sm">받을 때마다 공격력·HP 영구 +1%</span>
       </div>
-      {ACHIEVEMENTS.map((a) => {
-        const next = nextAchievementTier(state, a.id);
+      {achievements.map((a) => {
+        const next = a.next;
         return (
-          <div key={a.id} className="card">
+          <div key={a.id} className={`card ${next?.ready ? 'ready' : ''}`}>
             <div className="row-between">
               <div>
-                <b>{a.name}</b> <span className="badge badge-gold">{'★'.repeat(state.achievements[a.id] ?? 0) || '도전 중'}</span>
+                <b>{a.name}</b> <span className="badge badge-gold">{'★'.repeat(state.achievements[a.id] ?? 0) || (!next?.ready && '도전 중')} {next?.ready && '달성!'}</span>
                 <div className="muted-sm">{next ? `${formatNum(next.target)}${a.unit}` : '모두 달성했습니다!'}</div>
               </div>
               {next && (

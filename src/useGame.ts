@@ -44,6 +44,7 @@ import type {
 } from './types/game';
 import {
   computeDerivedStats,
+  bulkCost,
   formatNum,
   getBuildingCost,
   getBuildingUnlockedSlots,
@@ -56,6 +57,7 @@ import {
   addGold,
   addItem,
   autoSkills,
+  bossStage,
   bountyReward,
   claimAchievement,
   claimBounty,
@@ -72,11 +74,16 @@ import {
   isZoneUnlocked,
   KILLS_PER_STAGE,
   knownSkill,
+  lastStage,
   mainQuestReward,
   migrateSave,
+  nextStage,
+  retreatStage,
   offlineReward,
   rollItem,
   sellItems,
+  stageProgress,
+  switchDifficulty,
   worldPower,
   xpNeeded,
 } from './utils/rpg';
@@ -85,7 +92,7 @@ import { sfx } from './utils/sound';
 
 const SAVE_KEY = 'crown_and_coin_fantasy_rpg_v1';
 const NO_BUFFS = { blessing: false, goldRush: false, frenzy: false };
-const HERO_X = 212;
+const HERO_X = 236;
 const ENEMY_X = 465;
 
 const HEAVY_EVERY = 4; // every 4th boss attack is a heavy one
@@ -94,7 +101,8 @@ const HEAVY_MULT = 1.85;
 const ENRAGE_MULT = 1.4;
 const PHOENIX_COOLDOWN = 60;
 const ALLY_ATTACK_SEC = 1.6;
-const BOSS_RETRY_KILLS = 15;
+/** When in each round the i-th guild member strikes. */
+const allyTurn = (i: number) => (ALLY_ATTACK_SEC * (i + 1)) / PARTY_MAX;
 const BOSS_FIRST_GEMS = 10;
 const ELITE_GEM_CHANCE = 0.3;
 const LOOT_TOAST_MS = 6000;
@@ -134,11 +142,11 @@ export function useGame() {
   const [offline, setOffline] = useState<OfflineReward | null>(initial.offline);
   const [cooldowns, setCooldowns] = useState<Cooldowns>(zeroCooldowns);
   const [buffTimers, setBuffTimers] = useState<Timers>({ blessing: 0, goldRush: 0, frenzy: 0 });
-  const [logs, setLogs] = useState<string[]>(['여정을 시작합니다! 퀘스트 탭을 보면 다음 할 일을 알 수 있어요.']);
+  const [logs, setLogs] = useState([{ id: 0, text: '여정을 시작합니다! 퀘스트 탭을 보면 다음 할 일을 알 수 있어요.' }]);
   const [activeEvent, setActiveEvent] = useState<FantasyEventDef | null>(null);
   const [loot, setLoot] = useState<Item | null>(null);
 
-  const pushLog = useCallback((msg: string) => setLogs((prev) => [msg, ...prev].slice(0, 30)), []);
+  const pushLog = useCallback((text: string) => setLogs((prev) => [{ id: prev[0].id + 1, text }, ...prev].slice(0, 30)), []);
 
   const blessingOn = buffTimers.blessing > 0;
   const goldRushOn = buffTimers.goldRush > 0;
@@ -177,6 +185,7 @@ export function useGame() {
     heroHp: stats.maxHp,
     heroMaxHp: stats.maxHp,
     heroAttackAnim: 0,
+    heroNext: 9,
     heroHurtAnim: 0,
     enemyName: firstEnemy.name,
     enemyType: firstEnemy.def.type,
@@ -186,6 +195,7 @@ export function useGame() {
     enemyHp: firstEnemy.hp,
     enemyMaxHp: firstEnemy.maxHp,
     enemyAttackAnim: 0,
+    enemyNext: 9,
     enemyHurtAnim: 0,
     zoneId: state.currentZone,
     stageInZone: state.stageInZone,
@@ -209,6 +219,9 @@ export function useGame() {
   }));
   const snapshotRef = useRef(firstSnapshot);
 
+  /** When the screen was turned off or the game left, else null. */
+  const awaySince = useRef<number | null>(null);
+
   const battle = useRef({
     nextId: 1,
     atkTimer: 0,
@@ -216,7 +229,6 @@ export function useGame() {
     allyTimer: 0,
     eventTimer: EVENT_FIRST_SEC,
     stageKills: 0,
-    bossRetry: 0,
     phoenixCd: 0,
     pendingHits: [] as { delay: number; damage: number }[],
   });
@@ -280,7 +292,10 @@ export function useGame() {
     (patch: Partial<SaveState>) => {
       battle.current.stageKills = 0;
       battle.current.pendingHits = [];
-      update((s) => ({ ...s, ...patch }));
+      update((s) => {
+        const next = { ...s, ...patch };
+        return { ...next, bestProgress: Math.max(s.bestProgress, stageProgress(next)) };
+      });
       spawnEnemy();
     },
     [spawnEnemy, update]
@@ -343,32 +358,28 @@ export function useGame() {
       const opensZone = nextZone < ZONES.length && nextZone > s.maxUnlockedZone;
       if (opensZone) {
         pushLog(`👑 보스 [${foe.def.name}] 격파! [${ZONES[nextZone].name}] 구역과 새 건물·길드원이 열렸습니다!`);
-      } else if (firstBossKill && nextZone === ZONES.length) {
-        pushLog(`🐉 ${difficultyName(s.difficulty)} 난이도 정복! 모험 탭에서 [${difficultyName(s.difficulty + 1)}] 난이도에 도전할 수 있습니다.`);
       } else {
         pushLog(`👑 보스 [${foe.def.name}] 처치! +${formatNum(gold)}G`);
       }
-      goTo({
-        stageInZone: 1,
+      const won = {
+        stageInZone: s.autoAdvance ? 1 : lastStage(s.difficulty),
+        bossFailed: false,
         bossesDefeated: firstBossKill ? [...s.bossesDefeated, s.currentZone] : s.bossesDefeated,
         maxUnlockedZone: Math.max(s.maxUnlockedZone, Math.min(nextZone, ZONES.length - 1)),
         currentZone: s.autoAdvance && nextZone < ZONES.length ? nextZone : s.currentZone,
-      });
+      };
+      // Past the last zone the hunt goes on in the next difficulty, from its first stage
+      const harder = s.autoAdvance && nextZone === ZONES.length ? switchDifficulty({ ...s, ...won }, s.difficulty + 1) : null;
+      if (harder) pushLog(`🌌 [${difficultyName(s.difficulty)}]을 끝까지 깼습니다! [${difficultyName(harder.difficulty)}] 난이도가 시작됩니다!`);
+      goTo(harder ?? won);
       return;
     }
 
-    b.bossRetry--;
-    b.stageKills++;
-    if (b.stageKills >= KILLS_PER_STAGE) {
-      if (s.stageInZone < 5) {
-        b.stageKills = 0;
-        update((cur) => ({ ...cur, stageInZone: cur.stageInZone + 1 }));
-      } else if (s.autoAdvance && b.bossRetry <= 0) {
-        goTo({ stageInZone: 6 });
-        return;
-      } else {
-        b.stageKills = KILLS_PER_STAGE;
-      }
+    b.stageKills = Math.min(KILLS_PER_STAGE, b.stageKills + 1);
+    const stage = nextStage(s);
+    if (b.stageKills === KILLS_PER_STAGE && stage !== s.stageInZone) {
+      goTo({ stageInZone: stage });
+      return;
     }
     spawnEnemy();
   }, [findItem, goTo, pushLog, spawnEnemy, spawnText, spawnVfx, update]);
@@ -490,14 +501,14 @@ export function useGame() {
     }
     snap.heroHp = maxHp;
     if (foe.isBoss) {
-      b.bossRetry = BOSS_RETRY_KILLS;
-      pushLog(`🛡️ 보스 [${foe.name}]에게 밀려 후퇴했습니다. 장비를 갖추고 다시 도전하세요!`);
-      goTo({ stageInZone: 1 });
+      pushLog(`🛡️ 보스 [${foe.name}]에게 밀려 후퇴했습니다. 몬스터를 잡으며 힘을 키운 뒤 [보스 재도전]을 누르세요!`);
+      goTo({ stageInZone: retreatStage(stateRef.current), bossFailed: true });
     } else {
-      pushLog('🛡️ 체력이 바닥나 마을에서 재정비했습니다!');
-      spawnEnemy();
+      const stage = retreatStage(stateRef.current);
+      pushLog(`🛡️ 체력이 바닥났습니다! 스테이지 ${stage}에서 힘을 키웁니다.`);
+      goTo({ stageInZone: stage });
     }
-  }, [goTo, pushLog, spawnEnemy, spawnVfx]);
+  }, [goTo, pushLog, spawnVfx]);
 
   const enemyStrikes = useCallback(
     (heavy: boolean) => {
@@ -537,7 +548,7 @@ export function useGame() {
     let failed = false;
     const save = () => {
       try {
-        localStorage.setItem(SAVE_KEY, JSON.stringify({ ...stateRef.current, lastSeen: Date.now() }));
+        localStorage.setItem(SAVE_KEY, JSON.stringify({ ...stateRef.current, lastSeen: awaySince.current ?? Date.now() }));
         failed = false;
       } catch (err) {
         if (!failed) pushLog('저장에 실패했습니다. 브라우저 저장 공간을 확인해 주세요.');
@@ -546,10 +557,18 @@ export function useGame() {
       }
     };
     const id = setInterval(save, 3000);
+    // Phones may kill a hidden page without another word, so note the time and save at once
+    const onVisibility = () => {
+      if (!document.hidden) return;
+      awaySince.current ??= Date.now();
+      save();
+    };
     window.addEventListener('pagehide', save);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       clearInterval(id);
       window.removeEventListener('pagehide', save);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [pushLog]);
 
@@ -633,17 +652,20 @@ export function useGame() {
         }
       }
 
+      const before = b.allyTimer;
       b.allyTimer += dt;
-      if (b.allyTimer >= ALLY_ATTACK_SEC) {
-        b.allyTimer = 0;
-        for (const ally of snap.allyNpcs) {
+      snap.allyNpcs.forEach((ally, i) => {
+        // They take turns, so three blows never land as one
+        const turn = allyTurn(i);
+        if (before < turn && b.allyTimer >= turn) {
           ally.attackAnim = 1;
           const level = s.npcs[ally.id]?.level ?? 1;
           const share = ally.role === 'melee' ? 0.35 : ally.role === 'ranged' ? 0.3 : 0.2;
           if (ally.role === 'magic') healHero(st.maxHp * 0.03, false);
           hitEnemy(st.atk * share * (1 + (level - 1) * 0.1), { crit: ally.role === 'ranged', color: ally.color });
         }
-      }
+      });
+      if (b.allyTimer >= ALLY_ATTACK_SEC) b.allyTimer -= ALLY_ATTACK_SEC;
     };
 
     const syncSnapshot = (dt: number) => {
@@ -651,6 +673,8 @@ export function useGame() {
       const s = stateRef.current;
       const st = statsRef.current;
       const foe = enemyRef.current;
+      const b = battle.current;
+      const heavyNext = foe.isBoss && foe.attacks % HEAVY_EVERY === HEAVY_EVERY - 1;
       const decay = (v: number, rate: number) => Math.max(0, v - dt * rate);
       snap.heroAttackAnim = decay(snap.heroAttackAnim, 5.2);
       snap.heroHurtAnim = decay(snap.heroHurtAnim, 4.5);
@@ -659,13 +683,14 @@ export function useGame() {
       snap.enemySpawnAnim = decay(snap.enemySpawnAnim, 3);
       snap.shake = decay(snap.shake, 3);
       const oldAnims = new Map(snap.allyNpcs.map((a) => [a.id, a.attackAnim]));
-      snap.allyNpcs = NPCS.filter((n) => s.party.includes(n.id)).map((n) => ({
+      snap.allyNpcs = NPCS.filter((n) => s.party.includes(n.id)).map((n, i) => ({
         id: n.id,
         race: n.race,
         color: n.combatColor,
         name: n.name,
         role: n.combatRole,
         attackAnim: decay(oldAnims.get(n.id) ?? 0, 3),
+        next: (allyTurn(i) - b.allyTimer + ALLY_ATTACK_SEC) % ALLY_ATTACK_SEC,
       }));
       snap.floatingTexts = snap.floatingTexts
         .map((ft) => ({ ...ft, y: ft.y + ft.vy * dt, life: ft.life - dt }))
@@ -673,6 +698,8 @@ export function useGame() {
       snap.vfx = snap.vfx.map((fx) => ({ ...fx, life: fx.life - dt })).filter((fx) => fx.life > 0);
       Object.assign(snap, {
         heroMaxHp: st.maxHp,
+        heroNext: Math.max(0, 1 - b.atkTimer) / st.atkSpeed,
+        enemyNext: foe.charge > 0 ? (1 - foe.charge) * HEAVY_CHARGE_SEC : Math.max(0, 1 - b.enemyTimer) / foe.speed + (heavyNext ? HEAVY_CHARGE_SEC : 0),
         enemyName: foe.name,
         enemyType: foe.def.type,
         enemyColor: foe.def.color,
@@ -724,15 +751,42 @@ export function useGame() {
       });
     };
 
+    const welcomeBack = (since: number) => {
+      const s = stateRef.current;
+      const st = computeDerivedStats(s, NO_BUFFS);
+      const now = Date.now();
+      const reward = offlineReward({ ...s, lastSeen: since }, st, now);
+      if (!reward) {
+        update((cur) => addGold(cur, (st.totalRentPerSec * Math.max(0, now - since)) / 1000));
+        return;
+      }
+      update((cur) => gainXp(addGold(cur, reward.gold), reward.xp));
+      setOffline((cur) =>
+        cur ? { seconds: cur.seconds + reward.seconds, gold: cur.gold + reward.gold, xp: cur.xp + reward.xp } : reward
+      );
+    };
+
     const interval = setInterval(() => {
       const now = performance.now();
+      // The fight stops while nobody is watching, so no stage or boss goes by unseen
+      if (document.hidden) {
+        awaySince.current ??= Date.now();
+        lastTime = now;
+        return;
+      }
+      if (awaySince.current !== null) {
+        const since = awaySince.current;
+        awaySince.current = null;
+        lastTime = now;
+        welcomeBack(since);
+      }
       const elapsed = Math.min(OFFLINE_MAX_SEC, (now - lastTime) / 1000);
       lastTime = now;
       const dt = Math.min(0.15, elapsed);
       const b = battle.current;
       const st = statsRef.current;
 
-      // Browsers slow timers in hidden tabs, so rent uses real time while the fight uses capped time.
+      // A sleeping or busy device can skip ticks, so rent uses real time while the fight uses capped time.
       rentGold += st.totalRentPerSec * elapsed;
       b.phoenixCd = Math.max(0, b.phoenixCd - dt);
       healHero(st.hpRegen * dt, false);
@@ -1034,39 +1088,33 @@ export function useGame() {
       pushLog(`⏳ [황금 시계] 30분치 타운 월세 +${formatNum(gain)}G 즉시 수령!`);
     },
 
-    challengeBoss() {
-      goTo({ stageInZone: 6 });
-      pushLog(`⚔️ 구역 보스 [${enemyRef.current.name}]에게 도전합니다!`);
+    retryBoss() {
+      const s = stateRef.current;
+      if (!s.bossFailed) return;
+      goTo({ stageInZone: bossStage(s.difficulty), bossFailed: false });
+      pushLog(`⚔️ 구역 보스 [${enemyRef.current.name}]에게 다시 도전합니다!`);
     },
 
     selectZone(zoneId: number) {
       if (!isZoneUnlocked(stateRef.current, zoneId)) return;
-      goTo({ currentZone: zoneId, stageInZone: 1 });
+      goTo({ currentZone: zoneId, stageInZone: 1, bossFailed: false });
       pushLog(`🧭 [${ZONES[zoneId].name}] 구역으로 이동했습니다.`);
     },
 
-    changeDifficulty(step: 1 | -1) {
-      const s = stateRef.current;
-      const next = s.difficulty + step;
-      const allowed = step === 1 ? s.bossesDefeated.includes(ZONES.length - 1) : next >= 0;
-      if (!allowed) return;
-      goTo({
-        difficulty: next,
-        stageInZone: 1,
-        currentZone: step === 1 ? 0 : ZONES.length - 1,
-        maxUnlockedZone: step === 1 ? 0 : ZONES.length - 1,
-        bossesDefeated: step === 1 ? [] : ZONES.map((z) => z.id),
-      });
-      pushLog(`🌌 [${difficultyName(next)}] 난이도에 들어섰습니다!`);
+    changeDifficulty(difficulty: number) {
+      const next = switchDifficulty(stateRef.current, difficulty);
+      if (!next) return;
+      goTo(next);
+      pushLog(`🌌 [${difficultyName(next.difficulty)}] 난이도에 들어섰습니다!`);
     },
 
-    upgradeBuilding(id: BuildingId) {
+    upgradeBuilding(id: BuildingId, levels = 1) {
       const lv = stateRef.current.buildings[id].level;
-      const done = buy('gold', getBuildingCost(id, lv), (s) => ({
+      const done = buy('gold', bulkCost((l) => getBuildingCost(id, l), lv, levels), (s) => ({
         ...s,
-        buildings: { ...s.buildings, [id]: { ...s.buildings[id], level: lv + 1 } },
+        buildings: { ...s.buildings, [id]: { ...s.buildings[id], level: lv + levels } },
       }));
-      if (done) pushLog(`🏰 [${BUILDINGS.find((b) => b.id === id)!.name}] Lv.${lv + 1} ${lv === 0 ? '매입' : '증축'} 완료!`);
+      if (done) pushLog(`🏰 [${BUILDINGS.find((b) => b.id === id)!.name}] Lv.${lv + levels} ${lv === 0 ? '매입' : '증축'} 완료!`);
     },
 
     assignNpc(npcId: string, target: BuildingId | null) {
@@ -1102,15 +1150,15 @@ export function useGame() {
       if (done) pushLog(`🤝 [${def.name}] (${def.title}) 영입 완료! 건물에 배치하고 전투에도 데려가세요.`);
     },
 
-    upgradeNpc(npcId: string) {
+    upgradeNpc(npcId: string, levels = 1) {
       const def = NPCS.find((n) => n.id === npcId)!;
       const lv = stateRef.current.npcs[npcId].level;
-      if (lv >= getNpcMaxLevel(def)) return;
-      const done = buy('gold', getNpcUpgradeCost(def.recruitCost, lv), (s) => ({
+      if (lv + levels > getNpcMaxLevel(def)) return;
+      const done = buy('gold', bulkCost((l) => getNpcUpgradeCost(def.recruitCost, l), lv, levels), (s) => ({
         ...s,
-        npcs: { ...s.npcs, [npcId]: { ...s.npcs[npcId], level: lv + 1 } },
+        npcs: { ...s.npcs, [npcId]: { ...s.npcs[npcId], level: lv + levels } },
       }));
-      if (done) pushLog(`⬆️ [${def.name}] Lv.${lv + 1} 달성! ${npcBonusText(def, lv + 1)}`);
+      if (done) pushLog(`⬆️ [${def.name}] Lv.${lv + levels} 달성! ${npcBonusText(def, lv + levels)}`);
     },
 
     toggleParty(npcId: string) {
@@ -1120,9 +1168,9 @@ export function useGame() {
       });
     },
 
-    forge(slot: EquipSlot) {
+    forge(slot: EquipSlot, levels: number) {
       const lv = stateRef.current.equipment[slot];
-      buy('gold', getEquipCost(slot, lv), (s) => ({ ...s, equipment: { ...s.equipment, [slot]: lv + 1 } }));
+      buy('gold', bulkCost((l) => getEquipCost(slot, l), lv, levels), (s) => ({ ...s, equipment: { ...s.equipment, [slot]: lv + levels } }));
     },
 
     equip(id: string) {
@@ -1156,12 +1204,13 @@ export function useGame() {
       }));
     },
 
-    addSkill(id: SkillId) {
-      update((s) =>
-        s.skillPoints <= 0 || s.skillLevels[id] >= MAX_SKILL_LEVEL || !knownSkill(s, id)
+    addSkill(id: SkillId, amount: number) {
+      update((s) => {
+        const n = Math.min(amount, s.skillPoints, MAX_SKILL_LEVEL - s.skillLevels[id]);
+        return n <= 0 || !knownSkill(s, id)
           ? s
-          : { ...s, skillPoints: s.skillPoints - 1, skillLevels: { ...s.skillLevels, [id]: s.skillLevels[id] + 1 } }
-      );
+          : { ...s, skillPoints: s.skillPoints - n, skillLevels: { ...s.skillLevels, [id]: s.skillLevels[id] + n } };
+      });
     },
 
     chooseClass(id: ClassId) {
@@ -1201,10 +1250,6 @@ export function useGame() {
         gems: cur.gems - cost + refundGems,
         relics: nextRelics,
       }));
-      const hasHigh = results.some((r) => !r.refunded && (RELICS[r.id].rarity === 'epic' || RELICS[r.id].rarity === 'legendary'));
-      if (hasHigh) sfx.bossVictory();
-      else sfx.upgrade();
-
       const newCount = results.filter((r) => !r.refunded && r.prevLevel === 0).length;
       const upCount = results.filter((r) => !r.refunded && r.prevLevel > 0).length;
       pushLog(
@@ -1257,7 +1302,7 @@ export function useGame() {
         findItem(rollItem(worldPower(s.difficulty, s.maxUnlockedZone), 'boss'));
       }
       if (c.elite) {
-        if (enemyRef.current.isBoss) goTo({ stageInZone: 1 });
+        if (enemyRef.current.isBoss) goTo({ stageInZone: lastStage(stateRef.current.difficulty) });
         spawnEnemy(true);
       }
       if (c.buffSeconds && c.buffType) {
@@ -1267,15 +1312,6 @@ export function useGame() {
       }
     },
 
-    reset() {
-      if (!window.confirm('정말 모든 진행 데이터를 지우고 처음(백수)부터 다시 시작할까요?')) return;
-      localStorage.removeItem(SAVE_KEY);
-      battle.current.bossRetry = 0;
-      goTo({ ...migrateSave(createInitialState()), muted: stateRef.current.muted });
-      snapshotRef.current.heroHp = 110;
-      setActiveEvent(null);
-      setLogs(['새로운 여정이 시작되었습니다!']);
-    },
   };
 
   return { state, stats, hud, cooldowns, buffTimers, logs, activeEvent, loot, offline, snapshotRef, actions };

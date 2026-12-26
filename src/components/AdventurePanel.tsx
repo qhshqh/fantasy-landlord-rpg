@@ -1,51 +1,41 @@
 import React from 'react';
-import { ChevronsDown, ChevronsUp, Lock, RotateCcw } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import { SKILLS, ZONES } from '../data/gameData';
 import { CODEX_STEPS, difficultyName } from '../data/rpgData';
 import { art } from '../data/townData';
 import type { SaveState } from '../types/game';
 import type { GameActions } from '../useGame';
 import { formatNum } from '../utils/format';
-import { isZoneUnlocked } from '../utils/rpg';
+import { isZoneUnlocked, lastStage, openDifficulties } from '../utils/rpg';
 
 export const AdventurePanel: React.FC<{ state: SaveState; actions: GameActions }> = ({ state, actions }) => {
-  const cleared = state.bossesDefeated.includes(ZONES.length - 1);
+  const open = openDifficulties(state);
   return (
     <>
-      <div className="card row-between">
-        <div>
-          <b className="gold-text">난이도: {difficultyName(state.difficulty)}</b>
-          <div className="muted-sm">
-            {cleared
-              ? '적이 훨씬 강해지지만 골드·경험치·장비도 몇 단계 위입니다. 레벨·장비·건물은 그대로 가져갑니다.'
-              : `${ZONES[ZONES.length - 1].boss.name}을(를) 쓰러뜨리면 다음 난이도가 열립니다.`}
+      <div className="card">
+        <b className="card-title">난이도 · {difficultyName(state.difficulty)}</b>
+        <div className="muted-sm">
+          구역마다 스테이지 {lastStage(state.difficulty)}개. {ZONES.length}구역 보스까지 이기면 자동으로 {difficultyName(state.difficulty + 1)} 1구역이 시작됩니다.
+        </div>
+        {open.length > 1 && (
+          <div className="btn-group difficulty-row">
+            {open.map((d) => (
+              <button key={d} className="btn-outline" aria-pressed={d === state.difficulty} onClick={() => actions.changeDifficulty(d)}>
+                {difficultyName(d)}
+              </button>
+            ))}
           </div>
-        </div>
-        <div className="btn-group">
-          {state.difficulty > 0 && (
-            <button
-              className="btn-outline"
-              onClick={() => {
-                if (cleared || window.confirm('이 난이도에서 열어 둔 구역은 다시 처음부터 열어야 합니다. 돌아갈까요?')) actions.changeDifficulty(-1);
-              }}
-            >
-              <ChevronsDown size={13} /> {difficultyName(state.difficulty - 1)}
-            </button>
-          )}
-          <button className="btn-gold" disabled={!cleared} onClick={() => actions.changeDifficulty(1)}>
-            <ChevronsUp size={13} /> {difficultyName(state.difficulty + 1)} 도전
-          </button>
-        </div>
+        )}
       </div>
 
       {ZONES.map((z) => {
         const unlocked = isZoneUnlocked(state, z.id);
         const active = z.id === state.currentZone;
         return (
-          <div key={z.id} className={`card ${unlocked ? '' : 'locked'}`} style={active ? { borderColor: 'var(--gold)' } : undefined}>
-            <div className="row-between">
+          <div key={z.id} className={`card zone-card ${unlocked ? '' : 'locked'} ${active ? 'active' : ''}`}>
+            <div className="zone-art row-between" style={{ backgroundImage: `url(${art.zone(z.id)})` }}>
               <div>
-                <b className={active ? 'gold-text' : ''}>
+                <b>
                   {z.id + 1}. {z.name}
                 </b>{' '}
                 {state.bossesDefeated.includes(z.id) && <span className="badge badge-match">정복</span>}
@@ -85,9 +75,6 @@ export const AdventurePanel: React.FC<{ state: SaveState; actions: GameActions }
         );
       })}
       <div className="muted-sm">몬스터 도감 ★ 하나마다 공격력 +0.5%, 골드 +1%. 약점 스킬로 때리면 피해 1.5배!</div>
-      <button className="btn-outline reset-btn" onClick={actions.reset}>
-        <RotateCcw size={14} /> 처음부터 다시 시작
-      </button>
     </>
   );
 };

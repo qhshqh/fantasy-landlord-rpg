@@ -1,13 +1,16 @@
 import React, { useEffect, useRef } from 'react';
 import { ZONES } from '../data/gameData';
 import { art } from '../data/townData';
+import { HERO_RIG, type HeroPose } from '../data/heroRig';
 import type { BattleSnapshot } from '../types/game';
+import type { Scene } from './battle/art';
 import { background } from './battle/background';
 import { hero } from './battle/hero';
 import { allies } from './battle/allies';
-import { monster } from './battle/monster';
+import { fall, fallenFrom, monster, type Fallen } from './battle/monster';
+import { advance, REST, type Beat } from './battle/motion';
 import { heroSprite } from './battle/heroSprite';
-import { cameraFor, follow } from './battle/camera';
+import { cameraFor } from './battle/camera';
 import { effects } from './battle/effects';
 import { image } from './battle/sprites';
 
@@ -26,27 +29,35 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({ snapshotRef }) => {
     let rafId = 0;
     let loaded = '';
     let last = 0;
-    // Game events jump straight to 1; the picture glides after them
-    const shown = new Map<string, number>();
+    const beats = new Map<string, Beat & { anim: number; raw: number }>();
+    let shown: Scene | null = null;
+    let fallen: Fallen | null = null;
 
     const render = (time: number) => {
       const raw = snapshotRef.current;
       const dt = Math.min(0.05, (time - last) / 1000);
       last = time;
-      const glide = (key: string, target: number) => {
-        const next = follow(shown.get(key) ?? 0, target, dt);
-        shown.set(key, next);
-        return next;
+      const beat = (key: string, anim: number, next = REST.next) => {
+        const b = advance(beats.get(key) ?? { ...REST, anim: 0, raw: next }, anim, next, dt);
+        beats.set(key, b);
+        return b;
       };
-      if (raw.enemySpawnAnim > 0.9) ['enemyHit', 'enemyHurt'].forEach((key) => shown.set(key, 0)); // a newcomer starts at rest
-      const s: BattleSnapshot = {
+      if (shown && raw.enemySpawnAnim > shown.enemySpawnAnim + 0.02) {
+        // The next enemy starts at rest while the beaten one tumbles away
+        if (shown.enemyHp <= 0 || raw.enemyName !== shown.enemyName || shown.enemyHurt.since < 0.2) fallen = fallenFrom(shown);
+        beats.delete('enemy');
+        beats.set('enemyHurt', { ...REST, anim: 1, raw: REST.next });
+      }
+      if (fallen) fallen = { ...fallen, since: fallen.since + dt };
+      const s: Scene = {
         ...raw,
-        heroAttackAnim: glide('hero', raw.heroAttackAnim),
-        heroHurtAnim: glide('heroHurt', raw.heroHurtAnim),
-        enemyAttackAnim: glide('enemyHit', raw.enemyAttackAnim),
-        enemyHurtAnim: glide('enemyHurt', raw.enemyHurtAnim),
-        allyNpcs: raw.allyNpcs.map((a) => ({ ...a, attackAnim: glide(a.id, a.attackAnim) })),
+        hero: beat('hero', raw.heroAttackAnim, raw.heroNext),
+        heroHurt: beat('heroHurt', raw.heroHurtAnim),
+        enemy: beat('enemy', raw.enemyAttackAnim, raw.enemyNext),
+        enemyHurt: beat('enemyHurt', raw.enemyHurtAnim),
+        allies: raw.allyNpcs.map((a) => beat(a.id, a.attackAnim, a.next)),
       };
+      shown = s;
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const width = Math.round(canvas.clientWidth * dpr);
       const height = Math.round(canvas.clientHeight * dpr);
@@ -57,13 +68,14 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({ snapshotRef }) => {
         ctx.imageSmoothingQuality = 'high';
       }
       const cam = cameraFor(canvas.width / canvas.height);
-      const needs = `${s.zoneId}${s.heroClass}${Object.values(s.gear)}`;
+      const needs = [s.zoneId, s.heroClass, ...Object.values(s.gear), ...s.allyNpcs.map((a) => a.id)].join();
       if (loaded !== needs) {
         // Fetch what this zone and outfit will need, so nobody pops in half-loaded
         loaded = needs;
         const { monsters, boss } = ZONES[s.zoneId];
         [...monsters, boss].forEach((m) => image(art.monster(m.name)));
-        heroSprite(s.heroClass, s.gear, 'attack');
+        (Object.keys(HERO_RIG.poses) as HeroPose[]).forEach((pose) => heroSprite(s.heroClass, s.gear, pose));
+        s.allyNpcs.forEach((a) => image(art.npcStrike(a.id)));
       }
       const calm = reduced.matches;
       const t = calm ? 0 : time / 1000;
@@ -71,10 +83,11 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({ snapshotRef }) => {
       ctx.setTransform(canvas.width / cam.w, 0, 0, canvas.height / cam.h, 0, 0);
       ctx.translate(shake * Math.sin(time * 0.109) - cam.x, shake * Math.cos(time * 0.075) - cam.y);
       background(ctx, s, t, cam);
-      if (!cam.tall) allies(ctx, s, t, false);
+      if (!cam.tall) allies(ctx, s, t, false, calm);
       hero(ctx, s, t, calm);
+      if (fallen && !calm) fall(ctx, fallen);
       monster(ctx, s, t, calm, cam.y);
-      if (cam.tall) allies(ctx, s, t, true); // on phones they stand in front, using the extra height
+      if (cam.tall) allies(ctx, s, t, true, calm); // on phones they stand in front, using the extra height
       effects(ctx, s, calm, cam);
       rafId = requestAnimationFrame(render);
     };

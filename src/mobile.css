@@ -3,7 +3,6 @@
 .side-head,
 .event-chip,
 .event-banner .later { display: none; }
-.reset-btn { align-self: center; margin-top: 6px; }
 
 @media (max-width: 760px) {
   :root { --nav: calc(66px + env(safe-area-inset-bottom)); }
@@ -24,7 +23,12 @@
   .brand-crest, .brand-title { display: none; }
   .rank-pill { margin: 0; white-space: nowrap; }
   .resource-bar { display: flex; flex: 1; flex-wrap: nowrap; justify-content: flex-end; width: auto; gap: 6px; }
-  .res-chip { min-width: 0; padding: 4px 9px; gap: 6px; border-radius: 999px; }
+  .brand-group { flex-shrink: 1; min-width: 0; }
+  .brand-group > div:last-child { min-width: 0; }
+  .rank-pill svg { display: none; }
+  .rank-pill { max-width: 100%; overflow: hidden; padding: 2px 7px; }
+  .res-chip { flex-shrink: 0; min-width: 0; padding: 3px 9px 3px 5px; gap: 4px; border-radius: 999px; }
+  .header-actions { flex-shrink: 0; gap: 4px; }
   .res-chip > div { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; }
   .res-label { font-size: 0; }
   .res-val { font-size: 0.9rem; }
@@ -54,7 +58,12 @@
 
   .quest-strip { width: calc(100% - 16px); min-height: 40px; margin: 0 8px 7px; padding: 5px 11px; font-size: 0.78rem; }
   .quest-strip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .combat-log { display: none; }
+  /* The log becomes one line that floats over the foot of the scene and fades */
+  .hud-bars, .skills-grid, .controls, .quest-strip { order: 2; }
+  .combat-log { position: relative; z-index: 28; display: block; order: 1; height: 0; padding: 0; overflow: visible; border: 0; pointer-events: none; }
+  .combat-log > :not(:first-child) { display: none; }
+  .combat-log > :first-child { position: absolute; bottom: 8px; left: 50%; width: max-content; max-width: calc(100% - 20px); padding: 6px 13px; color: #fff3cf; font-size: 0.78rem; line-height: 1.4; text-align: center; word-break: keep-all; background: rgba(9, 11, 28, 0.88); border: 1px solid var(--gold-dim); border-radius: 12px; transform: translateX(-50%); visibility: hidden; animation: logLine 3.2s ease-out; }
+  .buff-overlay { bottom: 48px; }
 
   /* Bottom menu */
   .side { display: contents; }
@@ -68,6 +77,9 @@
     border-bottom: 0;
   }
   .tab-btn { padding: 3px 0; font-size: 0.72rem; }
+  .tab-btn .game-icon { transition: transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.5); }
+  .side.open .tab-btn.active { box-shadow: inset 0 3px 0 var(--gold); }
+  .side.open .tab-btn.active .game-icon { transform: translateY(-3px) scale(1.22); }
   /* Nothing is "current" while the menu is shut */
   .side:not(.open) .tab-btn.active { color: var(--text-muted); background: none; border-color: transparent; }
 
@@ -81,14 +93,19 @@
     display: flex;
     flex-direction: column;
     height: 78%;
-    background: linear-gradient(180deg, #20284a, #10142a);
+    overflow: hidden;
+    background: linear-gradient(180deg, #1d2446, #0e1228);
     border-top: 2px solid var(--gold);
-    border-radius: 18px 18px 0 0;
+    border-radius: 20px 20px 0 0;
     box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.7);
     animation: menuUp 0.2s ease-out;
   }
-  .side-head b { font-weight: 400; }
-  .side-head { display: flex; align-items: center; justify-content: space-between; padding: 7px 8px 7px 16px; color: #ffe6a3; font-family: var(--font-title); font-size: 1.25rem; border-bottom: 1px solid var(--border-subtle); }
+  /* Each menu opens under its own piece of the city, fading into the page */
+  .side-body::before { content: ''; position: absolute; inset: 0 0 auto; height: 190px; background: var(--banner) 50% 0 / auto 172%; opacity: 0.62; mask-image: linear-gradient(#000 20%, transparent); }
+  .side-body > * { position: relative; }
+  .side-head b { flex: 1; font-weight: 400; text-shadow: 0 2px 5px #000; }
+  .side-head { display: flex; align-items: center; justify-content: space-between; gap: 9px; padding: 9px 8px 9px 14px; color: #fff1c6; font-family: var(--font-title); font-size: 1.55rem; }
+  .side-head .icon-btn { background: rgba(10, 12, 28, 0.7); border-radius: 50%; }
   .side-head .icon-btn { min-width: 44px; min-height: 44px; justify-content: center; }
   .side-body .tab-content { flex: 1; min-height: 0; max-height: none; padding: 10px; overscroll-behavior: contain; }
   .tab-content .btn-gold, .tab-content .btn-outline, .town-sheet .btn-gold, .town-sheet .btn-outline { min-height: 42px; }
@@ -118,5 +135,6 @@
   .toast-stack { position: absolute; top: calc(env(safe-area-inset-top) + 104px); right: 8px; bottom: auto; left: 8px; z-index: 40; width: auto; pointer-events: none; }
   .toast-stack > * { pointer-events: auto; }
 }
+@keyframes logLine { 0% { visibility: visible; opacity: 0; transform: translate(-50%, 10px); } 8%, 82% { visibility: visible; opacity: 1; transform: translate(-50%, 0); } 100% { visibility: visible; opacity: 0; } }
 @keyframes menuUp { from { transform: translateY(40px); opacity: 0; } }
 @keyframes chipCall { 0%, 70%, 100% { transform: none; } 78%, 90% { transform: rotate(-7deg) scale(1.06); } 84% { transform: rotate(7deg) scale(1.06); } }

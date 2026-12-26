@@ -16,6 +16,8 @@ export const WEAPON_KIND: Record<ClassId | 'novice', WeaponKind> = {
  */
 type PerRarity<T> = Record<Rarity, T>;
 
+export type HeroPose = 'idle' | 'attack' | 'windup' | 'follow';
+
 export const HERO_RIG = {
   /** How tall the hero stands in battle, in world units. */
   height: 134,
@@ -24,6 +26,8 @@ export const HERO_RIG = {
   poses: {
     idle: { centre: 345, hand: { x: 478, y: 313, angle: 22 }, head: { x: 346, y: 180, angle: 0 }, neck: { x: 325, y: 212, angle: 0 } },
     attack: { centre: 360, hand: { x: 691, y: 432, angle: 60 }, head: { x: 423, y: 388, angle: 3 }, neck: { x: 385, y: 408, angle: 3 } },
+    windup: { centre: 400, hand: { x: 166, y: 125, angle: -68 }, head: { x: 268, y: 249, angle: -2 }, neck: { x: 226, y: 284, angle: -12 } },
+    follow: { centre: 350, hand: { x: 654, y: 706, angle: 118 }, head: { x: 514, y: 436, angle: 8 }, neck: { x: 450, y: 458, angle: 24 } },
   },
   /** `grip` is how far above the bottom end the fist closes; `haft` is the middle of the handle. */
   weapons: {

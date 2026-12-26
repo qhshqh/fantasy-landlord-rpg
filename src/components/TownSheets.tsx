@@ -1,13 +1,14 @@
 import React from 'react';
-import { ArrowUpCircle, Hammer, Lock, Sparkles, Swords, TrendingUp, UserPlus } from 'lucide-react';
-import { BUILDINGS, NPCS, RACES, RANKS, RARITY_META, ZONES } from '../data/gameData';
+import { Hammer, Lock, Sparkles, Swords, TrendingUp, UserPlus } from 'lucide-react';
+import { BUILDINGS, NPCS, RACES, RANKS, RARITY_META } from '../data/gameData';
 import { CLASSES, PARTY_MAX } from '../data/rpgData';
 import { art } from '../data/townData';
 import type { BuildingId, DerivedStats, SaveState } from '../types/game';
 import type { GameActions } from '../useGame';
 import { formatNum, getBuildingCost, getBuildingUnlockedSlots, getNpcMaxLevel, getNpcUpgradeCost, npcBonusText } from '../utils/format';
-import { classTier, gearLook, isContentUnlocked } from '../utils/rpg';
+import { classTier, gearLook, isContentUnlocked, worldName } from '../utils/rpg';
 import { HeroFigure } from './HeroFigure';
+import { LevelButtons } from './LevelButtons';
 import type { TownPick } from './TownMap';
 
 const SLOT_LEVELS = [1, 4, 10];
@@ -49,13 +50,15 @@ export const BuildingSheet: React.FC<SheetProps & { id: BuildingId; stats: Deriv
           </>
         )}
       </dl>
-      {open ? (
+      {open && own.level > 0 ? (
+        <LevelButtons label="증축" level={own.level} gold={state.gold} costAt={(l) => getBuildingCost(id, l)} onUp={(n) => actions.upgradeBuilding(id, n)} />
+      ) : open ? (
         <button className="btn-gold wide" disabled={state.gold < cost} onClick={() => actions.upgradeBuilding(id)}>
-          <TrendingUp size={15} /> {own.level ? '증축' : '매입'} · {formatNum(cost)} G
+          <TrendingUp size={15} /> 매입 · {formatNum(cost)} G
         </button>
       ) : (
         <p className="sheet-lock">
-          <Lock size={14} /> {ZONES[b.unlockZone].name}에 도착하면 열립니다
+          <Lock size={14} /> {worldName(b.unlockZone)}에 도착하면 열립니다
         </p>
       )}
 
@@ -118,7 +121,6 @@ export const NpcSheet: React.FC<SheetProps & { id: string }> = ({ id, state, act
   const rarity = RARITY_META[n.rarity];
   const favourite = BUILDINGS.find((b) => b.id === n.preferredBuilding)!;
   const work = BUILDINGS.find((b) => b.id === own.assignedBuilding);
-  const cost = own.recruited ? getNpcUpgradeCost(n.recruitCost, own.level) : n.recruitCost;
   const maxLevel = getNpcMaxLevel(n);
   const maxed = own.recruited && own.level >= maxLevel;
   const inParty = state.party.includes(id);
@@ -156,14 +158,15 @@ export const NpcSheet: React.FC<SheetProps & { id: string }> = ({ id, state, act
           </>
         )}
       </dl>
-      <button
-        className="btn-gold wide"
-        disabled={maxed || state.gold < cost}
-        onClick={() => (own.recruited ? actions.upgradeNpc(id) : actions.recruitNpc(id))}
-      >
-        {own.recruited ? <ArrowUpCircle size={15} /> : <UserPlus size={15} />}
-        {maxed ? `만렙 달성 (Lv.${maxLevel})` : `${own.recruited ? '레벨업' : '영입'} · ${formatNum(cost)} G`}
-      </button>
+      {maxed ? (
+        <button className="btn-gold wide" disabled>만렙 달성 (Lv.{maxLevel})</button>
+      ) : own.recruited ? (
+        <LevelButtons label="레벨" level={own.level} max={maxLevel} gold={state.gold} costAt={(l) => getNpcUpgradeCost(n.recruitCost, l)} onUp={(levels) => actions.upgradeNpc(id, levels)} />
+      ) : (
+        <button className="btn-gold wide" disabled={state.gold < n.recruitCost} onClick={() => actions.recruitNpc(id)}>
+          <UserPlus size={15} /> 영입 · {formatNum(n.recruitCost)} G
+        </button>
+      )}
       {own.recruited && (
         <div className="btn-group">
           {canSend && (

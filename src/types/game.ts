@@ -12,6 +12,13 @@ export type RaceId =
 export type Rarity = 'common' | 'rare' | 'epic' | 'legendary';
 
 export type BuildingId =
+  | 'dock'
+  | 'arcade'
+  | 'hotel'
+  | 'gatelab'
+  | 'arena'
+  | 'skytower'
+  | 'palace'
   | 'shanty'
   | 'tavern'
   | 'forge'
@@ -101,7 +108,7 @@ export interface Item {
   slot: EquipSlot;
   name: string;
   rarity: Rarity;
-  power: number; // 0-based world index (difficulty * 6 + zone) it dropped from
+  power: number; // 0-based strength of the world it dropped from (worldPower)
   atk: number;
   hp: number;
   affixes: { stat: keyof NpcBonus; value: number }[];
@@ -162,7 +169,7 @@ export interface NpcDef {
   rarity: Rarity;
   preferredBuilding: BuildingId;
   recruitCost: number;
-  unlockZone: number; // 0-indexed zone required to see/recruit
+  unlockZone: number; // worldPower the player must have reached to see/recruit
   quote: string;
   bonusDesc: string;
   bonus: NpcBonus;
@@ -174,7 +181,7 @@ export interface BuildingDef {
   id: BuildingId;
   name: string;
   subtitle: string;
-  unlockZone: number;
+  unlockZone: number; // worldPower the player must have reached; every 6 make a town
   baseCost: number;
   costScale: number;
   baseRent: number;
@@ -182,13 +189,9 @@ export interface BuildingDef {
   accentColor: string;
   maxSlots: number;
   // Passive per level
-  passivePerLevel: {
+  passivePerLevel: Omit<NpcBonus, 'rentPct'> & {
     atk?: number;
     hp?: number;
-    hpRegen?: number;
-    skillDmgPct?: number;
-    goldGainPct?: number;
-    critRate?: number;
     allStatPct?: number;
   };
 }
@@ -293,6 +296,9 @@ export interface ShopState {
   adCooldowns: Record<AdBoostKind, number>; // epoch ms when available again
 }
 
+/** How far the player is inside one difficulty. */
+export type Place = Pick<SaveState, 'currentZone' | 'maxUnlockedZone' | 'stageInZone' | 'bossesDefeated' | 'bossFailed'>;
+
 export interface SaveState {
   nickname: string;
   gold: number;
@@ -300,7 +306,7 @@ export interface SaveState {
   gems: number;
   currentZone: number;
   maxUnlockedZone: number;
-  stageInZone: number; // 1..5, or 6 = boss
+  stageInZone: number; // 1..lastStage(difficulty), then the boss
   bossesDefeated: number[];
   buildings: Record<BuildingId, BuildingState>;
   npcs: Record<string, NpcState>;
@@ -319,7 +325,7 @@ export interface SaveState {
   // Loot
   inventory: Item[];
   equipped: Partial<Record<EquipSlot, Item>>;
-  autoSell: 'off' | 'common' | 'rare';
+  autoSell: 'off' | Rarity; // sells drops of this rarity and below
   // Party, relics, progress
   party: string[];
   relics: Record<RelicId, number>;
@@ -328,7 +334,10 @@ export interface SaveState {
   bounties: Bounty[];
   achievements: Record<string, number>; // id -> claimed tiers
   autoAdvance: boolean;
+  bestProgress: number; // most stages ever cleared; ranks the player
+  bossFailed: boolean; // lost to this zone boss; hunt the last stage until a rematch
   difficulty: number;
+  places: Record<number, Place>; // where the player left the other difficulties
   // Counters
   elitesKilled: number;
   bossKills: number;
@@ -398,6 +407,7 @@ export interface BattleSnapshot {
   heroHp: number;
   heroMaxHp: number;
   heroAttackAnim: number; // 0..1
+  heroNext: number; // seconds until the hero's next blow
   heroHurtAnim: number;
   enemyName: string;
   enemyType: MonsterDef['type'];
@@ -407,6 +417,7 @@ export interface BattleSnapshot {
   enemyHp: number;
   enemyMaxHp: number;
   enemyAttackAnim: number;
+  enemyNext: number;
   enemyHurtAnim: number;
   zoneId: number;
   stageInZone: number;
@@ -429,6 +440,7 @@ export interface BattleSnapshot {
     name: string;
     role: NpcDef['combatRole'];
     attackAnim: number;
+    next: number;
   }[];
   blessingActive: boolean;
   goldRushActive: boolean;
