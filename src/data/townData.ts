@@ -23,16 +23,6 @@ const MONSTER_FILES = new Map(
 );
 
 const SVG_NPCS = new Set(['bryn', 'korg', 'lyra', 'vex', 'nyx', 'drake']);
-const SVG_ICONS = new Set([
-  'relic-whetstone',
-  'relic-feather',
-  'relic-chalice',
-  'relic-prism',
-  'relic-crown',
-  'relic-eye',
-  'relic-heart',
-  'relic-orb',
-]);
 
 const dir = `${import.meta.env.BASE_URL}art/`;
 export const art = {
@@ -43,7 +33,7 @@ export const art = {
   body: (id: string | null, armor: Rarity, pose: 'idle' | 'attack') => `${dir}heroes/${id ?? 'novice'}-${armor}-${pose}.webp`,
   /** Used both as an inventory icon and as a layer on the hero. */
   gear: (kind: string, rarity: Rarity) => `${dir}gear/${kind}-${rarity}.webp`,
-  icon: (name: string) => `${dir}icons/${name}.${SVG_ICONS.has(name) ? 'svg' : 'webp'}`,
+  icon: (name: string) => `${dir}icons/${name}.webp`,
   /** Elites carry a prefix ("거대한 들쥐"), so match on the end of the name. */
   monster: (name: string) => {
     const file = MONSTER_FILES.get(name) ?? [...MONSTER_FILES].find(([base]) => name.endsWith(base))?.[1];

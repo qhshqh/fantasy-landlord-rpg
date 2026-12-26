@@ -42,7 +42,7 @@ export const NpcGuildPanel: React.FC<NpcGuildPanelProps> = ({
       {/* Summary & Auto-Party */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
         <div style={{ fontSize: '0.8rem', color: '#fde68a', fontWeight: 700 }}>
-          동료 {recruitedCount} / {NPCS.length}명 · 출전 {state.party.length} / {PARTY_MAX}명
+          길드원 {recruitedCount} / {NPCS.length}명 · 출전 {state.party.length} / {PARTY_MAX}명
         </div>
         <button className="btn-gold" disabled={recruitedCount === 0} onClick={onAutoParty}>
           <Swords size={14} /> 자동 출전 (최고 스펙)
@@ -180,7 +180,7 @@ export const NpcGuildPanel: React.FC<NpcGuildPanelProps> = ({
                       : `${ZONES[n.unlockZone].name} 해금 필요`
                     : assignedBuilding
                       ? `${assignedBuilding.name} 근무 중${assignedBuilding.id === n.preferredBuilding ? ' (천직 1.5배!)' : ''}`
-                      : '영지 대기 중 (효과 50%)'}
+                      : '타운 대기 중 (효과 50%)'}
                 </dd>
               </dl>
 
@@ -194,7 +194,7 @@ export const NpcGuildPanel: React.FC<NpcGuildPanelProps> = ({
                   disabled={state.gold < n.recruitCost}
                   onClick={() => onRecruitNpc(n.id)}
                 >
-                  <UserPlus size={15} /> 동료 영입 · {formatNum(n.recruitCost)} G
+                  <UserPlus size={15} /> 길드원 영입 · {formatNum(n.recruitCost)} G
                 </button>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

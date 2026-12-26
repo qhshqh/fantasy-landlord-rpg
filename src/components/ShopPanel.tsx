@@ -139,7 +139,7 @@ export const ShopPanel: React.FC<Props> = ({ state, stats, actions }) => {
         <div>
           <b style={{ color: '#6ee7b7' }}>
             <Zap size={14} style={{ verticalAlign: -2, marginRight: 4 }} />
-            영주 편의 정액권 (30일)
+            건물주 편의 정액권 (30일)
           </b>
           <div className="muted-sm">
             <b>자동 스킬 해금</b> · 즉시 보석 +120 · 매일 보석 +30 · 월세 +10% · 경험치 +15%
@@ -185,7 +185,7 @@ export const ShopPanel: React.FC<Props> = ({ state, stats, actions }) => {
         <div>
           <b style={{ color: '#fb923c' }}>
             <Flame size={14} style={{ verticalAlign: -2, marginRight: 4 }} />
-            초보 영주 스타터 팩 (1회)
+            초보 건물주 스타터 팩 (1회)
           </b>
           <div className="muted-sm">보석 +300 · 초기 자금 지원 · 영구 공격력 +20%</div>
         </div>
@@ -203,7 +203,7 @@ export const ShopPanel: React.FC<Props> = ({ state, stats, actions }) => {
       <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div className="row-between">
           <div>
-            <b style={{ color: '#d8b4fe' }}>영주 성장 패스 (보스 정복 보상)</b>
+            <b style={{ color: '#d8b4fe' }}>건물주 성장 패스 (보스 정복 보상)</b>
             <div className="muted-sm">즉시 보석 +150 · 구역 보스 처치마다 대량 보석 + 고급 장비!</div>
           </div>
           {state.shop.growthPass ? (

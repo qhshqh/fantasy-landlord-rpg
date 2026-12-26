@@ -12,7 +12,7 @@ export function hero(c: Ctx, s: Scene, t: number, calm: boolean): void {
   const swing = s.heroAttackAnim;
   const pose = heroSprite(s.heroClass, s.gear, swing > 0.15 ? 'attack' : 'idle');
   c.save();
-  c.translate(228 + 62 * swing - 14 * s.heroHurtAnim, 294);
+  c.translate(228 + 62 * swing - 14 * s.heroHurtAnim, 294 - (calm ? 0 : 9 * Math.sin(Math.PI * Math.min(1, swing))));
   shadow(c, 54);
   if (s.blessingActive) {
     glow(c, 0, -58, 96, '#63ffc5');

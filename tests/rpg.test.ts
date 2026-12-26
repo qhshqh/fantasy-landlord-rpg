@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import test from 'node:test';
 import { BUILDINGS, createInitialState, NPCS, SKILLS, ZONES } from '../src/data/gameData';
-import { ACHIEVEMENTS, CLASSES, INVENTORY_MAX, LEGENDS, QUESTS, RARITY_AFFIXES, RARITY_ORDER, RELICS } from '../src/data/rpgData';
-import { cameraFor } from '../src/components/battle/camera';
+import { ACHIEVEMENTS, CLASSES, INVENTORY_MAX, LEGENDS, QUESTS, RARITY_AFFIXES, RARITY_ORDER, RELIC_KINDS, RELICS } from '../src/data/rpgData';
+import { cameraFor, follow } from '../src/components/battle/camera';
 import { WEAPON_KIND } from '../src/data/heroRig';
 import { art, skillIcon } from '../src/data/townData';
 import type { ClassId, SaveState } from '../src/types/game';
@@ -202,4 +202,14 @@ test('the battle camera keeps the fighters on screen from small phones to wide m
     assert.ok(cam.x <= 150 && cam.x + cam.w >= 540, `hero and enemy fit at ${aspect}`);
     assert.ok(cam.y <= 110 && cam.y + cam.h >= 310, `heads and feet fit at ${aspect}`);
   }
+});
+
+test('battle motion glides to its target without overshooting, at any frame rate', () => {
+  const run = (fps: number) => { let v = 0; for (let i = 0; i < fps / 10; i++) v = follow(v, 1, 1 / fps); return v; };
+  assert.ok(follow(0, 1, 1 / 60) < 0.6);
+  assert.ok(run(30) > 0.9 && run(120) <= 1 && Math.abs(run(30) - run(120)) < 0.01);
+});
+
+test('every relic belongs to a filter group and boosts something', () => {
+  for (const [id, r] of Object.entries(RELICS)) if (id !== 'hourglass') assert.ok(RELIC_KINDS.some((k) => k.stats.some((stat) => r.bonus[stat])), id);
 });

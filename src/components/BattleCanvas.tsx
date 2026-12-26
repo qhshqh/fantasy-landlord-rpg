@@ -7,7 +7,7 @@ import { hero } from './battle/hero';
 import { allies } from './battle/allies';
 import { monster } from './battle/monster';
 import { heroSprite } from './battle/heroSprite';
-import { cameraFor } from './battle/camera';
+import { cameraFor, follow } from './battle/camera';
 import { effects } from './battle/effects';
 import { image } from './battle/sprites';
 
@@ -25,9 +25,28 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({ snapshotRef }) => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     let rafId = 0;
     let loaded = '';
+    let last = 0;
+    // Game events jump straight to 1; the picture glides after them
+    const shown = new Map<string, number>();
 
     const render = (time: number) => {
-      const s = snapshotRef.current;
+      const raw = snapshotRef.current;
+      const dt = Math.min(0.05, (time - last) / 1000);
+      last = time;
+      const glide = (key: string, target: number) => {
+        const next = follow(shown.get(key) ?? 0, target, dt);
+        shown.set(key, next);
+        return next;
+      };
+      if (raw.enemySpawnAnim > 0.9) ['enemyHit', 'enemyHurt'].forEach((key) => shown.set(key, 0)); // a newcomer starts at rest
+      const s: BattleSnapshot = {
+        ...raw,
+        heroAttackAnim: glide('hero', raw.heroAttackAnim),
+        heroHurtAnim: glide('heroHurt', raw.heroHurtAnim),
+        enemyAttackAnim: glide('enemyHit', raw.enemyAttackAnim),
+        enemyHurtAnim: glide('enemyHurt', raw.enemyHurtAnim),
+        allyNpcs: raw.allyNpcs.map((a) => ({ ...a, attackAnim: glide(a.id, a.attackAnim) })),
+      };
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const width = Math.round(canvas.clientWidth * dpr);
       const height = Math.round(canvas.clientHeight * dpr);

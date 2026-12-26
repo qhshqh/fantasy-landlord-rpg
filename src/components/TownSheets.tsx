@@ -62,13 +62,13 @@ export const BuildingSheet: React.FC<SheetProps & { id: BuildingId; stats: Deriv
       {own.level > 0 && (
         <>
           <div className="row-between" style={{ marginTop: 14, marginBottom: 7 }}>
-            <h4 style={{ margin: 0 }}>일하는 동료 ({own.assignedNpcIds.length}/{slots})</h4>
+            <h4 style={{ margin: 0 }}>일하는 길드원 ({own.assignedNpcIds.length}/{slots})</h4>
             <button
               className="btn-gold"
               style={{ padding: '4px 10px', fontSize: '0.75rem' }}
               disabled={own.assignedNpcIds.length >= slots}
               onClick={() => actions.autoAssignBuilding(id)}
-              title="다른 건물에 천직으로 배치된 동료는 빼지 않고, 이 건물의 천직 동료와 빈자리 시너지를 자동으로 채웁니다"
+              title="다른 건물에 천직으로 배치된 길드원은 빼지 않고, 이 건물의 천직 길드원과 빈자리 시너지를 자동으로 채웁니다"
             >
               <Sparkles size={13} /> 자동 배치
             </button>
@@ -92,7 +92,7 @@ export const BuildingSheet: React.FC<SheetProps & { id: BuildingId; stats: Deriv
               );
             })}
           </div>
-          {free.length > 0 && <h4>동료 보내기</h4>}
+          {free.length > 0 && <h4>길드원 보내기</h4>}
           {free.map((n) => (
             <div key={n.id} className="row-between sheet-row">
               <img src={art.npc(n.id)} alt="" />

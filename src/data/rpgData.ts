@@ -105,27 +105,42 @@ export interface RelicDef {
 }
 
 export const RELICS: Record<RelicId, RelicDef> = {
-  // Common (4)
-  seal: { name: '왕의 인장', rarity: 'common', icon: 'relic-seal', desc: '공격력 +3%', bonus: { atkPct: 3 }, max: 50 },
-  grail: { name: '생명의 성배', rarity: 'common', icon: 'relic-grail', desc: '최대 HP +3%', bonus: { hpPct: 3 }, max: 50 },
-  apple: { name: '황금 사과', rarity: 'common', icon: 'relic-apple', desc: '골드 획득 +4%', bonus: { goldGainPct: 4 }, max: 50 },
-  ledger: { name: '황제의 장부', rarity: 'common', icon: 'relic-ledger', desc: '전체 월세 +4%', bonus: { globalRentPct: 4 }, max: 50 },
-  // Rare (4)
-  fang: { name: '용사냥꾼의 송곳니', rarity: 'rare', icon: 'relic-fang', desc: '보스 피해 +4%', bonus: { bossDmgPct: 4 }, max: 50 },
-  tome: { name: '지혜의 서', rarity: 'rare', icon: 'relic-tome', desc: '경험치 +4%', bonus: { xpPct: 4 }, max: 50 },
-  rabbit: { name: '행운의 토끼발', rarity: 'rare', icon: 'relic-rabbit', desc: '장비 드롭 +2.5%', bonus: { dropPct: 2.5 }, max: 30 },
-  whetstone: { name: '룬 숫돌', rarity: 'rare', icon: 'relic-whetstone', desc: '치명타 피해 +5%', bonus: { critDmg: 5 }, max: 50 },
-  // Epic (4)
-  hourglass: { name: '시간의 모래시계', rarity: 'epic', icon: 'relic-hourglass', desc: '재사용 대기시간 -1%', bonus: {}, max: 25 },
+  // Common
+  seal: { name: '건물주 인감도장', rarity: 'common', icon: 'relic-seal', desc: '공격력 +3%', bonus: { atkPct: 3 }, max: 50 },
+  grail: { name: '생명의 텀블러', rarity: 'common', icon: 'relic-grail', desc: '최대 HP +3%', bonus: { hpPct: 3 }, max: 50 },
+  apple: { name: '황금 회로 사과', rarity: 'common', icon: 'relic-apple', desc: '골드 획득 +4%', bonus: { goldGainPct: 4 }, max: 50 },
+  ledger: { name: '황금 태블릿 장부', rarity: 'common', icon: 'relic-ledger', desc: '전체 월세 +4%', bonus: { globalRentPct: 4 }, max: 50 },
+  fruit: { name: '세계수의 열매', rarity: 'common', icon: 'relic-fruit', desc: '초당 HP 회복 +3', bonus: { hpRegen: 3 }, max: 50 },
+  record: { name: '이계 상인의 장부', rarity: 'common', icon: 'relic-record', desc: '골드 획득 +3%', bonus: { goldGainPct: 3 }, max: 50 },
+  // Rare
+  fang: { name: '용사냥꾼의 군번줄', rarity: 'rare', icon: 'relic-fang', desc: '보스 피해 +4%', bonus: { bossDmgPct: 4 }, max: 50 },
+  tome: { name: '각성자 지침서', rarity: 'rare', icon: 'relic-tome', desc: '경험치 +4%', bonus: { xpPct: 4 }, max: 50 },
+  rabbit: { name: '행운의 토끼발 키링', rarity: 'rare', icon: 'relic-rabbit', desc: '장비 드롭 +2.5%', bonus: { dropPct: 2.5 }, max: 30 },
+  whetstone: { name: '룬 연마석', rarity: 'rare', icon: 'relic-whetstone', desc: '치명타 피해 +5%', bonus: { critDmg: 5 }, max: 50 },
+  goblet: { name: '균열의 성배', rarity: 'rare', icon: 'relic-goblet', desc: '최대 HP +4%', bonus: { hpPct: 4 }, max: 50 },
+  charm: { name: '이계의 토끼발', rarity: 'rare', icon: 'relic-charm', desc: '치명타율 +0.5%', bonus: { critRate: 0.5 }, max: 30 },
+  // Epic
+  hourglass: { name: '시간의 손목시계', rarity: 'epic', icon: 'relic-hourglass', desc: '재사용 대기시간 -1%', bonus: {}, max: 25 },
   feather: { name: '질풍의 깃털', rarity: 'epic', icon: 'relic-feather', desc: '공격속도 +2%', bonus: { atkSpeedPct: 2 }, max: 30 },
-  chalice: { name: '치유의 성수', rarity: 'epic', icon: 'relic-chalice', desc: '초당 HP 회복 +6', bonus: { hpRegen: 6 }, max: 50 },
-  prism: { name: '비전 프리즘', rarity: 'epic', icon: 'relic-prism', desc: '스킬 피해 +5%', bonus: { skillDmgPct: 5 }, max: 50 },
-  // Legendary (4)
-  crown: { name: '황금 제국의 왕관', rarity: 'legendary', icon: 'relic-crown', desc: '전체 월세 +6%, 골드 +6%', bonus: { globalRentPct: 6, goldGainPct: 6 }, max: 30 },
-  eye: { name: '심연의 눈동자', rarity: 'legendary', icon: 'relic-eye', desc: '치명타율 +1.2%, 치명 피해 +6%', bonus: { critRate: 1.2, critDmg: 6 }, max: 30 },
+  chalice: { name: '치유 앰플', rarity: 'epic', icon: 'relic-chalice', desc: '초당 HP 회복 +6', bonus: { hpRegen: 6 }, max: 50 },
+  prism: { name: '게이트 프리즘', rarity: 'epic', icon: 'relic-prism', desc: '스킬 피해 +5%', bonus: { skillDmgPct: 5 }, max: 50 },
+  claw: { name: '마수왕의 송곳니', rarity: 'epic', icon: 'relic-claw', desc: '보스 피해 +5%', bonus: { bossDmgPct: 5 }, max: 50 },
+  grimoire: { name: '금단의 마도서', rarity: 'epic', icon: 'relic-grimoire', desc: '경험치 +5%', bonus: { xpPct: 5 }, max: 50 },
+  // Legendary
+  crown: { name: '길드장의 왕관', rarity: 'legendary', icon: 'relic-crown', desc: '전체 월세 +6%, 골드 +6%', bonus: { globalRentPct: 6, goldGainPct: 6 }, max: 30 },
+  eye: { name: '심연의 렌즈', rarity: 'legendary', icon: 'relic-eye', desc: '치명타율 +1.2%, 치명 피해 +6%', bonus: { critRate: 1.2, critDmg: 6 }, max: 30 },
   heart: { name: '고룡의 심장', rarity: 'legendary', icon: 'relic-heart', desc: '공격력 +5%, 최대 HP +5%', bonus: { atkPct: 5, hpPct: 5 }, max: 30 },
-  orb: { name: '대현자의 별빛 보주', rarity: 'legendary', icon: 'relic-orb', desc: '스킬 피해 +6%, 보스 피해 +5%', bonus: { skillDmgPct: 6, bossDmgPct: 5 }, max: 30 },
+  orb: { name: 'S급 별빛 마석', rarity: 'legendary', icon: 'relic-orb', desc: '스킬 피해 +6%, 보스 피해 +5%', bonus: { skillDmgPct: 6, bossDmgPct: 5 }, max: 30 },
+  signet: { name: '이세계 황제의 인장', rarity: 'legendary', icon: 'relic-signet', desc: '공격력 +5%, 보스 피해 +4%', bonus: { atkPct: 5, bossDmgPct: 4 }, max: 30 },
+  timesand: { name: '멈춘 시간의 모래시계', rarity: 'legendary', icon: 'relic-timesand', desc: '공격속도 +3%, 스킬 피해 +4%', bonus: { atkSpeedPct: 3, skillDmgPct: 4 }, max: 30 },
 };
+
+/** Relic groups shown as filters, by what the relic improves. */
+export const RELIC_KINDS: { name: string; stats: (keyof NpcBonus)[] }[] = [
+  { name: '공격', stats: ['atkPct', 'critRate', 'critDmg', 'atkSpeedPct', 'skillDmgPct', 'bossDmgPct'] },
+  { name: '생존', stats: ['hpPct', 'hpRegen'] },
+  { name: '재화·성장', stats: ['goldGainPct', 'globalRentPct', 'dropPct', 'xpPct'] },
+];
 
 /** Weighted relic gacha roll; avoids already-maxed relics when possible. */
 export function rollRelic(
@@ -227,26 +242,26 @@ export const AFFIXES: { stat: keyof NpcBonus; name: string; prefix: string; min:
 
 export const QUESTS: QuestDef[] = [
   { title: '첫 사냥', speaker: '노숙자 톰', race: 'human', story: '여기선 약하면 자리도 못 지켜. 저 끈적한 놈들부터 치워 보게.', goal: 'kills', target: 5, goalText: '몬스터 5마리 처치', gems: 5 },
-  { title: '내 집 마련', speaker: '노숙자 톰', race: 'human', story: '바람만 막아도 집이지. 저 판자집, 자네가 사는 게 어떤가?', goal: 'ownedBuildings', target: 1, goalText: '건물 1채 매입', gems: 5 },
+  { title: '내 집 마련', speaker: '노숙자 톰', race: 'human', story: '바람만 막아도 집이지. 저 고시원, 자네가 사는 게 어떤가?', goal: 'ownedBuildings', target: 1, goalText: '건물 1채 매입', gems: 5 },
   { title: '몽둥이를 갈아라', speaker: '떠돌이 대장장이', race: 'dwarf', story: '그 몽둥이로 쥐나 잡겠나! 손 좀 봐주지.', goal: 'forgeLevels', target: 3, goalText: '장비 강화 합계 3회', gems: 5, item: 'rare' },
   { title: '새 옷 입기', speaker: '떠돌이 대장장이', race: 'dwarf', story: '주운 장비를 가방에 썩히지 말고 몸에 걸치게. 그게 모험가야.', goal: 'equipped', target: 2, goalText: '장비 2부위 착용', gems: 5 },
-  { title: '첫 동료', speaker: '레오', race: 'human', story: '사장님! 저 월급은 나중에 받아도 됩니다. 정말로요!', goal: 'recruited', target: 1, goalText: '동료 1명 영입', gems: 5 },
-  { title: '골목의 주인', speaker: '노숙자 톰', race: 'human', story: '빅랫 놈이 통행세를 걷고 있어. 장비와 동료를 갖추고 혼내 주게!', goal: 'worldIndex', target: 1, goalText: '골목대장 빅랫 격파', gems: 10, item: 'rare' },
-  { title: '적재적소', speaker: '레오', race: 'human', story: '사람마다 맞는 자리가 있죠. 저를 가게에 세워 주세요!', goal: 'assigned', target: 1, goalText: '건물에 동료 1명 배치', gems: 5 },
+  { title: '첫 길드원', speaker: '한재오', race: 'human', story: '사장님! 저 월급은 나중에 받아도 됩니다. 정말로요!', goal: 'recruited', target: 1, goalText: '길드원 1명 영입', gems: 5 },
+  { title: '골목의 주인', speaker: '노숙자 톰', race: 'human', story: '빅랫 놈이 통행세를 걷고 있어. 장비와 길드원을 갖추고 혼내 주게!', goal: 'worldIndex', target: 1, goalText: '골목대장 빅랫 격파', gems: 10, item: 'rare' },
+  { title: '적재적소', speaker: '한재오', race: 'human', story: '사람마다 맞는 자리가 있죠. 저를 가게에 세워 주세요!', goal: 'assigned', target: 1, goalText: '건물에 길드원 1명 배치', gems: 5 },
   { title: '길을 고르다', speaker: '은퇴한 용병 가웬', race: 'human', story: '검을 오래 쥔 자에겐 자기만의 길이 생기지. 이제 자네 차례군.', goal: 'class', target: 1, goalText: '영웅 레벨 10 달성 후 전직', gems: 15, item: 'epic' },
   { title: '습격대 소탕', speaker: '상단주 릭스', race: 'goblin', story: '동족이라고 봐주지 마십쇼. 저놈들은 제 마차도 털었습니다!', goal: 'worldIndex', target: 2, goalText: '황금 이빨 족장 격파', gems: 10, item: 'rare' },
   { title: '이름난 강적', speaker: '정찰병 에린', race: 'elf', story: '빛나는 기운을 두른 정예가 숲에 나타났어요. 전리품도 특별하답니다.', goal: 'elites', target: 10, goalText: '정예 몬스터 10마리 처치', gems: 10 },
-  { title: '상가의 꿈', speaker: '그릭스', race: 'goblin', story: '건물은 높이 올릴수록 돈이 되지. 히히, 계산은 내가 하지.', goal: 'buildingLevels', target: 30, goalText: '건물 레벨 합계 30', gems: 10 },
+  { title: '상가의 꿈', speaker: '금그릭', race: 'goblin', story: '건물은 높이 올릴수록 돈이 되지. 히히, 계산은 내가 하지.', goal: 'buildingLevels', target: 30, goalText: '건물 레벨 합계 30', gems: 10 },
   { title: '숲의 눈물', speaker: '정찰병 에린', race: 'elf', story: '고대 트렌트께서 미쳐 버리셨어요. 부디… 편히 잠들게 해 주세요.', goal: 'worldIndex', target: 3, goalText: '타락한 고대 트렌트 격파', gems: 15, item: 'epic' },
-  { title: '유물의 부름', speaker: '실비아', race: 'elf', story: '보석에는 옛 왕들의 힘이 깃들어 있죠. 유물을 깨워 보시겠어요?', goal: 'relicLevels', target: 5, goalText: '유물 레벨 합계 5', gems: 10 },
-  { title: '든든한 식구들', speaker: '미나', race: 'beastkin', story: '식탁이 북적여야 집이죠! 식구를 더 데려와요~', goal: 'recruited', target: 6, goalText: '동료 6명 영입', gems: 15 },
-  { title: '갱도의 불길', speaker: '토린', race: 'dwarf', story: '우리 조상의 갱도를 골렘이 차지했네. 망치를 함께 들어 주겠나!', goal: 'worldIndex', target: 4, goalText: '흑요석 골렘 로드 격파', gems: 15, item: 'epic' },
+  { title: '아티팩트의 부름', speaker: '은실비', race: 'elf', story: '보석에는 옛 왕들의 힘이 깃들어 있죠. 아티팩트를 깨워 보시겠어요?', goal: 'relicLevels', target: 5, goalText: '아티팩트 레벨 합계 5', gems: 10 },
+  { title: '든든한 식구들', speaker: '구미나', race: 'beastkin', story: '식탁이 북적여야 집이죠! 식구를 더 데려와요~', goal: 'recruited', target: 6, goalText: '길드원 6명 영입', gems: 15 },
+  { title: '갱도의 불길', speaker: '도태린', race: 'dwarf', story: '우리 조상의 갱도를 골렘이 차지했네. 망치를 함께 들어 주겠나!', goal: 'worldIndex', target: 4, goalText: '흑요석 골렘 로드 격파', gems: 15, item: 'epic' },
   { title: '백전노장', speaker: '은퇴한 용병 가웬', race: 'human', story: '눈빛이 달라졌군. 더 높은 경지가 자네를 기다리네.', goal: 'heroLevel', target: 25, goalText: '영웅 레벨 25 (2차 전직)', gems: 20 },
-  { title: '마왕군의 그림자', speaker: '릴리스', race: 'demon', story: '옛 직장 상사를 치는 기분이라… 아주 좋네요. 계약서는 제가 쓸게요.', goal: 'worldIndex', target: 5, goalText: '심연의 기사단장 격파', gems: 20, item: 'epic' },
-  { title: '명장의 손길', speaker: '볼칸', race: 'dwarf', story: '용의 비늘을 가르려면 이 정도 담금질로는 어림없지.', goal: 'forgeLevels', target: 120, goalText: '장비 강화 합계 120회', gems: 20 },
-  { title: '탐욕의 고룡', speaker: '이그니스', race: 'dragonkin', story: '파프니르는 황금에 눈이 먼 내 형제다. 끝을 내 다오, 영주여.', goal: 'worldIndex', target: 6, goalText: '탐욕의 고룡 파프니르 격파', gems: 50, item: 'legendary' },
-  { title: '악몽의 문', speaker: '이그니스', race: 'dragonkin', story: '형제의 피가 악몽의 문을 열었다. 모험 탭에서 다음 난이도에 도전해라.', goal: 'worldIndex', target: 9, goalText: '악몽 난이도 3구역 정복', gems: 50, item: 'legendary' },
-  { title: '대륙의 전설', speaker: '노숙자 톰', race: 'human', story: '거지였던 자네가… 허허. 이제 아이들이 자네 노래를 부른다네.', goal: 'worldIndex', target: 12, goalText: '악몽 난이도 완전 정복', gems: 100, item: 'legendary' },
+  { title: '마왕군의 그림자', speaker: '마리리', race: 'demon', story: '옛 직장 상사를 치는 기분이라… 아주 좋네요. 계약서는 제가 쓸게요.', goal: 'worldIndex', target: 5, goalText: '심연의 기사단장 격파', gems: 20, item: 'epic' },
+  { title: '명장의 손길', speaker: '차볼칸', race: 'dwarf', story: '용의 비늘을 가르려면 이 정도 담금질로는 어림없지.', goal: 'forgeLevels', target: 120, goalText: '장비 강화 합계 120회', gems: 20 },
+  { title: '탐욕의 고룡', speaker: '용이건', race: 'dragonkin', story: '파프니르는 황금에 눈이 먼 내 형제다. 끝을 내 다오, 건물주여.', goal: 'worldIndex', target: 6, goalText: '탐욕의 고룡 파프니르 격파', gems: 50, item: 'legendary' },
+  { title: '악몽의 문', speaker: '용이건', race: 'dragonkin', story: '형제의 피가 악몽의 문을 열었다. 모험 탭에서 다음 난이도에 도전해라.', goal: 'worldIndex', target: 9, goalText: '악몽 난이도 3구역 정복', gems: 50, item: 'legendary' },
+  { title: '도시의 전설', speaker: '노숙자 톰', race: 'human', story: '백수였던 자네가… 허허. 이제 아이들이 자네 노래를 부른다네.', goal: 'worldIndex', target: 12, goalText: '악몽 난이도 완전 정복', gems: 100, item: 'legendary' },
 ];
 
 export const BOUNTIES: { goal: Goal; target: number; text: string }[] = [
@@ -267,7 +282,7 @@ export const ACHIEVEMENTS: { id: Goal; name: string; unit: string; tiers: number
   { id: 'goldEarned', name: '황금의 손', unit: 'G 누적 획득', tiers: [1e4, 1e6, 1e8, 1e10, 1e12] },
   { id: 'items', name: '전리품 수집가', unit: '개 획득', tiers: [10, 50, 250, 1000] },
   { id: 'buildingLevels', name: '부동산 재벌', unit: '건물 레벨 합계', tiers: [10, 40, 80, 150] },
-  { id: 'recruited', name: '만인의 영주', unit: '명 영입', tiers: [3, 6, 9, 12] },
+  { id: 'recruited', name: '만인의 건물주', unit: '명 영입', tiers: [3, 6, 9, 12] },
   { id: 'forgeLevels', name: '전설의 대장장이', unit: '장비 강화 합계', tiers: [10, 50, 120, 250] },
   { id: 'skills', name: '전장의 지배자', unit: '스킬 사용', tiers: [100, 1000, 5000] },
   { id: 'clicks', name: '성실한 수금원', unit: '번 수금', tiers: [100, 1000, 5000] },

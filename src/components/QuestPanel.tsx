@@ -62,7 +62,7 @@ export const QuestPanel: React.FC<{ state: SaveState; actions: GameActions }> = 
           </div>
         </div>
       ) : (
-        <div className="card">모든 이야기를 끝냈습니다. 당신의 이름은 대륙의 전설이 되었습니다.</div>
+        <div className="card">모든 이야기를 끝냈습니다. 당신의 이름은 도시의 전설이 되었습니다.</div>
       )}
 
       <div className="section-title">

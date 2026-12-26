@@ -348,7 +348,7 @@ export function useGame() {
       const nextZone = s.currentZone + 1;
       const opensZone = nextZone < ZONES.length && nextZone > s.maxUnlockedZone;
       if (opensZone) {
-        pushLog(`👑 보스 [${foe.def.name}] 격파! [${ZONES[nextZone].name}] 구역과 새 건물·동료가 열렸습니다!`);
+        pushLog(`👑 보스 [${foe.def.name}] 격파! [${ZONES[nextZone].name}] 구역과 새 건물·길드원이 열렸습니다!`);
       } else if (firstBossKill && nextZone === ZONES.length) {
         pushLog(`🐉 ${difficultyName(s.difficulty)} 난이도 정복! 모험 탭에서 [${difficultyName(s.difficulty + 1)}] 난이도에 도전할 수 있습니다.`);
       } else {
@@ -820,7 +820,7 @@ export function useGame() {
     },
     toggle: (key: 'muted' | 'autoSkill' | 'autoAdvance') => {
       if (key === 'autoSkill' && !stateRef.current.shop.monthlyPass) {
-        pushLog('🔒 자동 스킬은 [영주 편의 정액권] 보유 시 사용할 수 있습니다! 상점 탭을 확인하세요.');
+        pushLog('🔒 자동 스킬은 [건물주 편의 정액권] 보유 시 사용할 수 있습니다! 상점 탭을 확인하세요.');
         return;
       }
       update((s) => ({ ...s, [key]: !s[key] }));
@@ -854,12 +854,12 @@ export function useGame() {
         .slice(0, PARTY_MAX)
         .map((n) => n.id);
       if (best.length === 0) {
-        pushLog('💡 출전할 수 있는 영입 동료가 없습니다.');
+        pushLog('💡 출전할 수 있는 영입 길드원이 없습니다.');
         return;
       }
       update((cur) => ({ ...cur, party: best }));
       sfx.upgrade();
-      pushLog(`⚔️ 최강 스펙 동료 ${best.length}명 자동 출전 완료! (${best.map((id) => NPCS.find((n) => n.id === id)!.name).join(', ')})`);
+      pushLog(`⚔️ 최강 스펙 길드원 ${best.length}명 자동 출전 완료! (${best.map((id) => NPCS.find((n) => n.id === id)!.name).join(', ')})`);
     },
 
     autoAssignBuilding(targetId: BuildingId) {
@@ -939,13 +939,13 @@ export function useGame() {
       }
 
       if (added === 0) {
-        pushLog('💡 이 건물에 새로 배치할 천직 또는 대기 중인 동료가 없습니다.');
+        pushLog('💡 이 건물에 새로 배치할 천직 또는 대기 중인 길드원이 없습니다.');
         return;
       }
       update((cur) => ({ ...cur, buildings: nextBuildings, npcs: nextNpcs }));
       sfx.bossVictory();
       const bName = BUILDINGS.find((b) => b.id === targetId)!.name;
-      pushLog(`🏰 [${bName}] 동료 ${added}명 자동 배치 완료! (천직 ${prefAdded}명 · 기존 천직 동료 유지)`);
+      pushLog(`🏰 [${bName}] 길드원 ${added}명 자동 배치 완료! (천직 ${prefAdded}명 · 기존 천직 길드원 유지)`);
     },
 
     autoAssignNpcs() {
@@ -955,7 +955,7 @@ export function useGame() {
         (a, b) => s.npcs[b.id].level * b.recruitCost - s.npcs[a.id].level * a.recruitCost
       );
       if (owned.length === 0 || recruited.length === 0) {
-        pushLog('💡 자동 배치할 건물 또는 영입된 동료가 없습니다.');
+        pushLog('💡 자동 배치할 건물 또는 영입된 길드원이 없습니다.');
         return;
       }
 
@@ -1026,7 +1026,7 @@ export function useGame() {
 
       update((cur) => ({ ...cur, buildings: nextBuildings, npcs: nextNpcs }));
       sfx.bossVictory();
-      pushLog(`✨ 동료 ${placed.size}명 최적 자동 배치 완료! (천직 매칭 ${matchCount}명 · 기존 천직 유지)`);
+      pushLog(`✨ 길드원 ${placed.size}명 최적 자동 배치 완료! (천직 매칭 ${matchCount}명 · 기존 천직 유지)`);
     },
 
     claimAdBoost(kind: AdBoostKind) {
@@ -1072,7 +1072,7 @@ export function useGame() {
           autoSkill: true,
           shop: { ...cur.shop, monthlyPass: true, lastMonthlyGemDay: today },
         }));
-        pushLog('⚡ [영주 편의 정액권] 활성화! 자동 스킬 해금 + 즉시 보석 120개 + 매일 보석 30개 + 월세 +10%!');
+        pushLog('⚡ [건물주 편의 정액권] 활성화! 자동 스킬 해금 + 즉시 보석 120개 + 매일 보석 30개 + 월세 +10%!');
       } else if (pack === 'starterPack') {
         const bonusGold = Math.max(3000, Math.floor(statsRef.current.totalRentPerSec * 120));
         update((cur) => ({
@@ -1080,10 +1080,10 @@ export function useGame() {
           gems: cur.gems + 300,
           shop: { ...cur.shop, starterPack: true },
         }));
-        pushLog(`🎁 [초보 영주 스타터 팩] 수령! 보석 +300 · +${formatNum(bonusGold)}G · 영구 공격력 +20%!`);
+        pushLog(`🎁 [초보 건물주 스타터 팩] 수령! 보석 +300 · +${formatNum(bonusGold)}G · 영구 공격력 +20%!`);
       } else if (pack === 'growthPass') {
         update((cur) => ({ ...cur, gems: cur.gems + 150, shop: { ...cur.shop, growthPass: true } }));
-        pushLog('📜 [영주 성장 패스] 해금! 구역 보스 처치 단계별 프리미엄 보상을 수령하세요!');
+        pushLog('📜 [건물주 성장 패스] 해금! 구역 보스 처치 단계별 프리미엄 보상을 수령하세요!');
       }
     },
 
@@ -1097,7 +1097,7 @@ export function useGame() {
         shop: { ...cur.shop, lastMonthlyGemDay: today },
       }));
       sfx.coin();
-      pushLog('💎 [영주 편의 정액권] 오늘의 보석 +30개 수령!');
+      pushLog('💎 [건물주 편의 정액권] 오늘의 보석 +30개 수령!');
     },
 
     claimGrowthTier(zoneId: number) {
@@ -1146,7 +1146,7 @@ export function useGame() {
       const gain = Math.max(1500, Math.floor(statsRef.current.totalRentPerSec * 1800));
       if (!buy('gems', COST, (cur) => addGold(cur, gain))) return;
       sfx.coin();
-      pushLog(`⏳ [황금 시계] 30분치 영지 월세 +${formatNum(gain)}G 즉시 수령!`);
+      pushLog(`⏳ [황금 시계] 30분치 타운 월세 +${formatNum(gain)}G 즉시 수령!`);
     },
 
     beg() {
@@ -1330,7 +1330,7 @@ export function useGame() {
       const newCount = results.filter((r) => !r.refunded && r.prevLevel === 0).length;
       const upCount = results.filter((r) => !r.refunded && r.prevLevel > 0).length;
       pushLog(
-        `🔮 유물 ${count}회 소환! 신규 ${newCount}종 · 중복 강화 ${upCount}회${refundGems > 0 ? ` (만렙 환급 +${refundGems}보석)` : ''}`
+        `🔮 아티팩트 ${count}회 소환! 신규 ${newCount}종 · 중복 강화 ${upCount}회${refundGems > 0 ? ` (만렙 환급 +${refundGems}보석)` : ''}`
       );
       return results;
     },
@@ -1390,7 +1390,7 @@ export function useGame() {
     },
 
     reset() {
-      if (!window.confirm('정말 모든 진행 데이터를 지우고 처음(거지)부터 다시 시작할까요?')) return;
+      if (!window.confirm('정말 모든 진행 데이터를 지우고 처음(백수)부터 다시 시작할까요?')) return;
       localStorage.removeItem(SAVE_KEY);
       battle.current.bossRetry = 0;
       goTo({ ...migrateSave(createInitialState()), muted: stateRef.current.muted });

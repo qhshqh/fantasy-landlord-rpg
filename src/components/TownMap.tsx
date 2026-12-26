@@ -35,6 +35,7 @@ interface OverlapMenu {
 const MAX_ZOOM = 1.65;
 const PAD_Y = 640; // Extended sky/hills (top) and meadow/courtyard (bottom) so portrait phones fill cleanly
 const WORLD_H = MAP_H + PAD_Y * 2;
+const mirror = { backgroundImage: `url(${art.map})`, backgroundSize: `${MAP_W}px ${MAP_H}px` };
 const WALK_SPEED = 46; // map pixels per second
 const CHAT_SEC = 7;
 const HERO = 'hero';
@@ -345,10 +346,9 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
         }}
       >
         <div ref={worldRef} className="town-world" style={{ width: MAP_W, height: WORLD_H }}>
-          {/* Top extended fantasy hills & forest canopy */}
-          <div className="town-ext town-ext-top" style={{ height: PAD_Y + 90 }} aria-hidden="true" />
-          {/* Bottom extended cobblestone approach & sunlit meadow */}
-          <div className="town-ext town-ext-bottom" style={{ top: PAD_Y + MAP_H - 90, height: PAD_Y + 90 }} aria-hidden="true" />
+          {/* The map carries on as its own misty mirror image above and below, so tall phones see no cut edge */}
+          <div className="town-ext town-ext-top" style={{ height: PAD_Y, ...mirror }} aria-hidden="true" />
+          <div className="town-ext town-ext-bottom" style={{ top: PAD_Y + MAP_H, height: PAD_Y, ...mirror }} aria-hidden="true" />
 
           <div
             className="town-map-core"
@@ -491,12 +491,12 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
           onClick={actions.autoAssignNpcs}
           title="천직(1.5배)과 다종족 상권 시너지를 최우선으로 자동 배치합니다"
         >
-          <Sparkles size={14} /> 동료 자동 배치
+          <Sparkles size={14} /> 길드원 자동 배치
         </button>
       </div>
 
       <div className="town-zoom">
-        <button className="icon-btn" aria-label="전체 영지 보기" title="전체 영지 보기" onClick={resetOverview}>
+        <button className="icon-btn" aria-label="전체 타운 보기" title="전체 타운 보기" onClick={resetOverview}>
           <Maximize2 size={15} />
         </button>
         <button className="icon-btn" aria-label="지도 확대" onClick={() => zoomAt(1.25)}>

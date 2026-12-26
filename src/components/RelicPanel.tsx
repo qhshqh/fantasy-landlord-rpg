@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Sparkles, X } from 'lucide-react';
 import { GameIcon } from './GameIcon';
 import { RARITY_META } from '../data/gameData';
-import { RELIC_DRAW10_GEMS, RELIC_DRAW_GEMS, RELIC_RARITY_WEIGHTS, RELICS } from '../data/rpgData';
+import { RELIC_DRAW10_GEMS, RELIC_DRAW_GEMS, RELIC_RARITY_WEIGHTS, RELIC_KINDS, RELICS } from '../data/rpgData';
 import type { Rarity, RelicId, RelicPullResult, SaveState } from '../types/game';
 import type { GameActions } from '../useGame';
 
@@ -10,11 +10,14 @@ const RELIC_IDS = Object.keys(RELICS) as RelicId[];
 
 export const RelicPanel: React.FC<{ state: SaveState; actions: GameActions }> = ({ state, actions }) => {
   const [filter, setFilter] = useState<Rarity | 'all'>('all');
+  const [kind, setKind] = useState<string | null>(null);
   const [pullResults, setPullResults] = useState<RelicPullResult[] | null>(null);
 
   const ownedCount = RELIC_IDS.filter((id) => (state.relics[id] ?? 0) > 0).length;
   const totalLevels = RELIC_IDS.reduce((sum, id) => sum + (state.relics[id] ?? 0), 0);
-  const shown = RELIC_IDS.filter((id) => filter === 'all' || RELICS[id].rarity === filter);
+  const shown = RELIC_IDS.filter((id) => filter === 'all' || RELICS[id].rarity === filter).filter(
+    (id) => !kind || RELIC_KINDS.find((k) => k.name === kind)!.stats.some((stat) => RELICS[id].bonus[stat]) || (kind === '공격' && id === 'hourglass')
+  );
 
   const handleDraw = (count: 1 | 10) => {
     const res = actions.drawRelics(count);
@@ -29,10 +32,10 @@ export const RelicPanel: React.FC<{ state: SaveState; actions: GameActions }> = 
           <div>
             <b className="gold-text" style={{ fontSize: '0.96rem' }}>
               <Sparkles size={15} style={{ verticalAlign: -2, marginRight: 4 }} />
-              고대 유물 보석 소환
+              고대 아티팩트 보석 소환
             </b>
             <div className="muted-sm">
-              같은 유물이 나오면 자동으로 <b>Lv.+1 강화</b>됩니다! (보유 {ownedCount}/{RELIC_IDS.length}종 · 총 Lv.{totalLevels})
+              같은 아티팩트가 나오면 자동으로 <b>Lv.+1 강화</b>됩니다! (보유 {ownedCount}/{RELIC_IDS.length}종 · 총 Lv.{totalLevels})
             </div>
           </div>
         </div>
@@ -140,7 +143,21 @@ export const RelicPanel: React.FC<{ state: SaveState; actions: GameActions }> = 
         ))}
       </div>
 
-      {/* Relic Collection Codex (16 Relics) */}
+      <div className="btn-group">
+        {RELIC_KINDS.map(({ name }) => (
+          <button
+            key={name}
+            className="btn-outline"
+            aria-pressed={kind === name}
+            style={kind === name ? { borderColor: 'var(--gold)', color: 'var(--gold)' } : undefined}
+            onClick={() => setKind(kind === name ? null : name)}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+
+      {/* Relic Collection Codex */}
       <div className="two-col">
         {shown.map((id) => {
           const r = RELICS[id];

@@ -40,9 +40,9 @@ const TABS = [
   { id: 'quests', label: '퀘스트', icon: 'ui-quests' },
   { id: 'hero', label: '영웅', icon: 'ui-hero' },
   { id: 'gear', label: '장비', icon: 'ui-gear' },
-  { id: 'npcs', label: '동료', icon: 'ui-npcs' },
+  { id: 'npcs', label: '길드원', icon: 'ui-npcs' },
   { id: 'adventure', label: '모험', icon: 'ui-adventure' },
-  { id: 'relics', label: '유물', icon: 'ui-relics' },
+  { id: 'relics', label: '아티팩트', icon: 'ui-relics' },
   { id: 'shop', label: '상점', icon: 'ui-chest' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
@@ -135,7 +135,7 @@ export function App() {
         </div>
 
         <div className="header-actions">
-          <button className="icon-btn" onClick={() => setRankingOpen(true)} aria-label="영주 랭킹">
+          <button className="icon-btn" onClick={() => setRankingOpen(true)} aria-label="건물주 랭킹">
             <Trophy size={16} color="#facc15" /> <span className="wide-only">랭킹</span>
           </button>
           <button className="icon-btn" onClick={() => actions.toggle('muted')} aria-label={state.muted ? '효과음 켜기' : '효과음 끄기'}>
@@ -152,7 +152,7 @@ export function App() {
                 <Swords size={17} /> 전투
               </button>
               <button className={view === 'town' ? 'active' : ''} aria-pressed={view === 'town'} onClick={() => setView('town')}>
-                <Building2 size={17} /> 내 영지
+                <Building2 size={17} /> 내 타운
                 {view === 'battle' && canBuild && <span className="tab-dot">▲</span>}
               </button>
             </div>
@@ -277,7 +277,7 @@ export function App() {
                         }
                         actions.toggle('autoSkill');
                       }}
-                      title={state.shop.monthlyPass ? '자동 스킬 켜기/끄기' : '영주 편의 정액권 보유 시 해금'}
+                      title={state.shop.monthlyPass ? '자동 스킬 켜기/끄기' : '건물주 편의 정액권 보유 시 해금'}
                     >
                       {state.shop.monthlyPass ? <Zap size={15} /> : <Lock size={14} />}
                       자동 스킬{' '}
@@ -438,7 +438,7 @@ export function App() {
             <h2>돌아오셨군요, {rank.name}님!</h2>
             <p>
               {Math.floor(offline.seconds / 3600) > 0 && `${Math.floor(offline.seconds / 3600)}시간 `}
-              {Math.floor((offline.seconds % 3600) / 60)}분 동안 동료들이 영지를 지켰습니다. (최대 8시간)
+              {Math.floor((offline.seconds % 3600) / 60)}분 동안 길드원들이 타운을 지켰습니다. (최대 8시간)
             </p>
             <div className="offline-gains">
               <b style={{ color: '#fde047' }}>+{formatNum(offline.gold)} G</b>

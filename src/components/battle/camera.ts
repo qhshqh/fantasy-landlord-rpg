@@ -21,3 +21,7 @@ export function cameraFor(aspect: number): Camera {
   const y = h <= 432 ? 0 : HORIZON - HORIZON_SHARE * h;
   return { x, y, w, h, tall };
 }
+
+/** Eases a shown value towards its target: quick to rise, softer to settle, the same at any frame rate. */
+export const follow = (shown: number, target: number, dt: number): number =>
+  shown + (target - shown) * (1 - Math.exp(-dt * (target > shown ? 34 : 13)));

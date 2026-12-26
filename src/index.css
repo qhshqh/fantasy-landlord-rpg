@@ -1007,42 +1007,11 @@ select:focus-visible {
 }
 .town-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; isolation: isolate; background: #263923; }
 .town-map-core { position: absolute; left: 0; background-size: 100% 100%; z-index: 1; }
-.town-ext { position: absolute; left: 0; right: 0; pointer-events: none; z-index: 0; }
-.town-ext-top {
-  top: 0;
-  background:
-    radial-gradient(ellipse 36% 24% at 18% 72%, rgba(56, 98, 52, 0.92), transparent 72%),
-    radial-gradient(ellipse 42% 28% at 54% 78%, rgba(47, 86, 46, 0.94), transparent 72%),
-    radial-gradient(ellipse 38% 24% at 86% 70%, rgba(52, 92, 48, 0.92), transparent 72%),
-    radial-gradient(ellipse 26% 10% at 32% 26%, rgba(255, 245, 214, 0.14), transparent 70%),
-    radial-gradient(ellipse 22% 8% at 74% 34%, rgba(255, 245, 214, 0.12), transparent 70%),
-    linear-gradient(180deg, #1b2838 0%, #274147 34%, #2d5137 68%, #2e4c2a 100%);
-}
-.town-ext-bottom {
-  background:
-    radial-gradient(ellipse 16% 65% at 50% 45%, rgba(168, 146, 112, 0.32), transparent 70%),
-    radial-gradient(ellipse 34% 30% at 14% 55%, rgba(36, 72, 34, 0.65), transparent 72%),
-    radial-gradient(ellipse 34% 30% at 86% 58%, rgba(36, 72, 34, 0.65), transparent 72%),
-    linear-gradient(180deg, #35502c 0%, #2b4425 48%, #1e311b 100%);
-}
-.town-map-core::before,
-.town-map-core::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 54px;
-  pointer-events: none;
-  z-index: 1;
-}
-.town-map-core::before {
-  top: 0;
-  background: linear-gradient(180deg, rgba(46, 76, 42, 0.92), transparent);
-}
-.town-map-core::after {
-  bottom: 0;
-  background: linear-gradient(0deg, rgba(53, 80, 44, 0.92), transparent);
-}
+.town-ext { position: absolute; left: 0; right: 0; pointer-events: none; transform: scaleY(-1); }
+.town-ext-top { top: 0; background-position: 0 0; }
+.town-ext-bottom { background-position: 0 100%; }
+.town-ext::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent, rgba(22, 36, 44, 0.86) 28%, #14202b 62%); }
+.town-ext-bottom::after { transform: scaleY(-1); }
 .town-building, .town-person { position: absolute; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .town-building { transform: translate(-50%, -100%); }
 .town-building img { display: block; width: 100%; height: auto; transition: filter 0.2s ease, transform 0.2s ease; transform-origin: 50% 100%; }

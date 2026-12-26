@@ -52,7 +52,15 @@ export type RelicId =
   | 'crown'
   | 'eye'
   | 'heart'
-  | 'orb';
+  | 'orb'
+  | 'fruit'
+  | 'record'
+  | 'goblet'
+  | 'charm'
+  | 'claw'
+  | 'grimoire'
+  | 'signet'
+  | 'timesand';
 
 export interface RelicPullResult {
   id: RelicId;
