@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { ArrowUpCircle, Lock, MapPin, Sparkles, Swords, UserPlus } from 'lucide-react';
+import { ArrowUpCircle, Hammer, Lock, MapPin, Swords, UserPlus, X } from 'lucide-react';
 import { BUILDINGS, NPCS, RACES, RARITY_META, ZONES } from '../data/gameData';
 import { PARTY_MAX } from '../data/rpgData';
-import type { RaceId, SaveState } from '../types/game';
-import { formatNum, getNpcUpgradeCost } from '../utils/format';
+import type { BuildingId, RaceId, SaveState } from '../types/game';
+import { formatNum, getBuildingUnlockedSlots, getNpcUpgradeCost } from '../utils/format';
 import { isContentUnlocked } from '../utils/rpg';
 import { NpcPortrait } from './NpcPortrait';
 
@@ -12,7 +12,8 @@ interface NpcGuildPanelProps {
   onRecruitNpc: (npcId: string) => void;
   onUpgradeNpc: (npcId: string) => void;
   onToggleParty: (npcId: string) => void;
-  onAutoAssign: () => void;
+  onAutoParty: () => void;
+  onAssignNpc: (npcId: string, target: BuildingId | null) => void;
 }
 
 const ROLE_DESC = {
@@ -26,25 +27,29 @@ export const NpcGuildPanel: React.FC<NpcGuildPanelProps> = ({
   onRecruitNpc,
   onUpgradeNpc,
   onToggleParty,
-  onAutoAssign,
+  onAutoParty,
+  onAssignNpc,
 }) => {
   const [raceFilter, setRaceFilter] = useState<RaceId | 'all'>('all');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const filtered = NPCS.filter((n) => raceFilter === 'all' || n.race === raceFilter);
   const recruitedCount = NPCS.filter((n) => state.npcs[n.id]?.recruited).length;
+  const selected = selectedId ? NPCS.find((n) => n.id === selectedId) ?? null : null;
 
   return (
     <>
-      {/* Summary & Race Filter */}
+      {/* Summary & Auto-Party */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
         <div style={{ fontSize: '0.8rem', color: '#fde68a', fontWeight: 700 }}>
-          영입한 동료 {recruitedCount} / {NPCS.length}명 · 전투 파티 {state.party.length} / {PARTY_MAX}명
+          동료 {recruitedCount} / {NPCS.length}명 · 출전 {state.party.length} / {PARTY_MAX}명
         </div>
-        <button className="btn-gold" disabled={recruitedCount === 0} onClick={onAutoAssign}>
-          <Sparkles size={14} /> 영지 자동 배치
+        <button className="btn-gold" disabled={recruitedCount === 0} onClick={onAutoParty}>
+          <Swords size={14} /> 자동 출전 (최고 스펙)
         </button>
       </div>
 
+      {/* Race Filter */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
         <button
           className="btn-outline"
@@ -73,7 +78,48 @@ export const NpcGuildPanel: React.FC<NpcGuildPanelProps> = ({
         ))}
       </div>
 
-      {filtered.map((n) => {
+      {/* Compact Multi-Column Portrait Grid */}
+      <div className="npc-grid">
+        {filtered.map((n) => {
+          const nState = state.npcs[n.id];
+          const unlocked = isContentUnlocked(state, n.unlockZone);
+          const race = RACES[n.race];
+          const rarity = RARITY_META[n.rarity];
+          const inParty = state.party.includes(n.id);
+          const isMatched = nState?.assignedBuilding === n.preferredBuilding;
+
+          return (
+            <button
+              key={n.id}
+              className={`npc-tile ${!unlocked ? 'locked' : ''} ${nState?.recruited ? 'owned' : ''}`}
+              style={{ borderColor: nState?.recruited ? `${rarity.color}99` : undefined }}
+              onClick={() => setSelectedId(n.id)}
+            >
+              <div className="npc-tile-badges">
+                {inParty && <span className="badge badge-match">출전</span>}
+                {isMatched && <span className="badge badge-gold">천직</span>}
+                {!unlocked && <Lock size={12} color="#fca5a5" />}
+              </div>
+              <NpcPortrait race={n.race} npcId={n.id} size={54} />
+              <div className="npc-tile-name">{n.name}</div>
+              <div className="npc-tile-sub" style={{ color: race.color }}>
+                {race.name} · <span style={{ color: rarity.color }}>{rarity.label}</span>
+              </div>
+              <div className="npc-tile-foot">
+                {!unlocked
+                  ? `${n.unlockZone + 1}구역`
+                  : nState?.recruited
+                    ? `Lv.${nState.level}`
+                    : `${formatNum(n.recruitCost)}G`}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Detailed Companion Status Modal */}
+      {selected && (() => {
+        const n = selected;
         const nState = state.npcs[n.id];
         const unlocked = isContentUnlocked(state, n.unlockZone);
         const race = RACES[n.race];
@@ -83,103 +129,114 @@ export const NpcGuildPanel: React.FC<NpcGuildPanelProps> = ({
           ? BUILDINGS.find((b) => b.id === nState.assignedBuilding)
           : null;
         const upgCost = getNpcUpgradeCost(n.recruitCost, nState.level);
+        const inParty = state.party.includes(n.id);
+        const prefState = state.buildings[n.preferredBuilding];
+        const canSendPref =
+          nState.recruited &&
+          nState.assignedBuilding !== n.preferredBuilding &&
+          prefState.level > 0 &&
+          prefState.assignedNpcIds.length < getBuildingUnlockedSlots(n.preferredBuilding, prefState.level);
 
         return (
-          <div key={n.id} className={`card ${!unlocked ? 'locked' : ''}`}>
-            <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-              <NpcPortrait race={n.race} npcId={n.id} size={68} />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  <span style={{ fontWeight: 900, fontSize: '0.94rem' }}>{n.name}</span>
-                  <span
-                    className="badge"
-                    style={{ color: race.color, background: `${race.color}1e`, border: `1px solid ${race.color}55` }}
-                  >
-                    {race.name}
-                  </span>
-                  <span
-                    className="badge"
-                    style={{ color: rarity.color, background: rarity.bg }}
-                  >
-                    {rarity.label}
-                  </span>
-                  {nState.recruited && (
-                    <span className="badge badge-gold">Lv.{nState.level}</span>
-                  )}
-                </div>
-
-                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 2 }}>
-                  {n.title} · <span style={{ color: '#93c5fd' }}>천직: {prefBuilding.name}</span>
-                </div>
-
-                <div style={{ fontSize: '0.78rem', color: '#e2e8f0', marginTop: 5, fontWeight: 600 }}>
-                  {n.bonusDesc}
-                </div>
-
-                <div style={{ fontSize: '0.72rem', color: '#fde68a', fontStyle: 'italic', marginTop: 4 }}>
-                  "{n.quote}"
-                </div>
-
-                <div className="muted-sm" style={{ marginTop: 4 }}>전투: {ROLE_DESC[n.combatRole]}</div>
-
-                {nState.recruited && (
-                  <div style={{ fontSize: '0.72rem', color: assignedBuilding ? '#6ee7b7' : '#fbbf24', marginTop: 5, display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <MapPin size={12} />
-                    {assignedBuilding
-                      ? `배치 중: ${assignedBuilding.name}${assignedBuilding.id === n.preferredBuilding ? ' (천직 1.5배 적용!)' : ''}`
-                      : '미배치 (효과 50% · [내 영지] 지도에서 배치하세요)'}
+          <div className="modal-backdrop" onClick={() => setSelectedId(null)}>
+            <div className="modal-box" role="dialog" aria-modal="true" aria-label={`${n.name} 상세 정보`} onClick={(e) => e.stopPropagation()}>
+              <div className="row-between" style={{ marginBottom: 12 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <NpcPortrait race={n.race} npcId={n.id} size={68} />
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <b style={{ fontSize: '1.08rem', color: '#ffe6a3' }}>{n.name}</b>
+                      <span className="badge" style={{ color: race.color, background: `${race.color}1e`, border: `1px solid ${race.color}55` }}>
+                        {race.name}
+                      </span>
+                      <span className="badge" style={{ color: rarity.color, background: rarity.bg }}>
+                        {rarity.label}
+                      </span>
+                      {nState.recruited && <span className="badge badge-gold">Lv.{nState.level}</span>}
+                    </div>
+                    <div className="muted-sm" style={{ marginTop: 3 }}>{n.title}</div>
                   </div>
-                )}
+                </div>
+                <button className="icon-btn" aria-label="닫기" onClick={() => setSelectedId(null)}>
+                  <X size={16} />
+                </button>
               </div>
 
-              <div className="npc-actions">
-                {!unlocked ? (
-                  <div
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      fontSize: '0.72rem',
-                      color: '#fca5a5',
-                      padding: '6px 9px',
-                      borderRadius: 8,
-                      background: 'rgba(239,68,68,0.12)',
-                    }}
-                  >
-                    <Lock size={12} /> {ZONES[n.unlockZone].name}
-                  </div>
-                ) : !nState.recruited ? (
+              <p className="sheet-quote" style={{ marginBottom: 12 }}>“{n.quote}”</p>
+
+              <dl className="sheet-facts" style={{ marginBottom: 14 }}>
+                <dt>보유 효과</dt>
+                <dd style={{ color: '#e2e8f0', fontWeight: 600 }}>{n.bonusDesc}</dd>
+                <dt>전투 역할</dt>
+                <dd style={{ color: '#93c5fd' }}>{ROLE_DESC[n.combatRole]}</dd>
+                <dt>천직 건물</dt>
+                <dd style={{ color: '#6ee7b7' }}>{prefBuilding.name} (배치 시 효과 1.5배)</dd>
+                <dt>현재 상태</dt>
+                <dd>
+                  <MapPin size={12} style={{ verticalAlign: -2, marginRight: 3 }} />
+                  {!nState.recruited
+                    ? unlocked
+                      ? '미영입 (영입 가능)'
+                      : `${ZONES[n.unlockZone].name} 해금 필요`
+                    : assignedBuilding
+                      ? `${assignedBuilding.name} 근무 중${assignedBuilding.id === n.preferredBuilding ? ' (천직 1.5배!)' : ''}`
+                      : '영지 대기 중 (효과 50%)'}
+                </dd>
+              </dl>
+
+              {!unlocked ? (
+                <div className="sheet-lock">
+                  <Lock size={14} /> {ZONES[n.unlockZone].name} 구역에 도달하면 영입할 수 있습니다.
+                </div>
+              ) : !nState.recruited ? (
+                <button
+                  className="btn-gold wide"
+                  disabled={state.gold < n.recruitCost}
+                  onClick={() => onRecruitNpc(n.id)}
+                >
+                  <UserPlus size={15} /> 동료 영입 · {formatNum(n.recruitCost)} G
+                </button>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <button
-                    className="btn-gold"
-                    disabled={state.gold < n.recruitCost}
-                    onClick={() => onRecruitNpc(n.id)}
-                  >
-                    <UserPlus size={14} /> 영입 · {formatNum(n.recruitCost)}G
-                  </button>
-                ) : (
-                  <button
-                    className="btn-gold"
+                    className="btn-gold wide"
                     disabled={state.gold < upgCost}
                     onClick={() => onUpgradeNpc(n.id)}
                   >
-                    <ArrowUpCircle size={14} /> 강화 · {formatNum(upgCost)}G
+                    <ArrowUpCircle size={15} /> 레벨 강화 (Lv.{nState.level} → {nState.level + 1}) · {formatNum(upgCost)} G
                   </button>
-                )}
-                {nState.recruited && (
-                  <button
-                    className={`auto-toggle ${state.party.includes(n.id) ? 'active' : ''}`}
-                    aria-pressed={state.party.includes(n.id)}
-                    disabled={!state.party.includes(n.id) && state.party.length >= PARTY_MAX}
-                    onClick={() => onToggleParty(n.id)}
-                  >
-                    <Swords size={13} /> {state.party.includes(n.id) ? '참전 중' : '파티에 넣기'}
-                  </button>
-                )}
-              </div>
+                  <div className="btn-group">
+                    <button
+                      className={`auto-toggle ${inParty ? 'active' : ''}`}
+                      style={{ flex: 1, justifyContent: 'center' }}
+                      disabled={!inParty && state.party.length >= PARTY_MAX}
+                      onClick={() => onToggleParty(n.id)}
+                    >
+                      <Swords size={14} /> {inParty ? '출전 중 (빼기)' : `전투 출전 (${state.party.length}/${PARTY_MAX})`}
+                    </button>
+                    {canSendPref && (
+                      <button
+                        className="btn-outline"
+                        onClick={() => onAssignNpc(n.id, n.preferredBuilding)}
+                      >
+                        <Hammer size={13} /> 천직 건물 배치
+                      </button>
+                    )}
+                    {assignedBuilding && (
+                      <button
+                        className="btn-outline"
+                        onClick={() => onAssignNpc(n.id, null)}
+                      >
+                        배치 해제
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         );
-      })}
+      })()}
     </>
   );
 };

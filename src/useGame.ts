@@ -842,11 +842,127 @@ export function useGame() {
       update((s) => ({ ...s, nickname: clean }));
     },
 
+    autoParty() {
+      const s = stateRef.current;
+      const rarityWeight = { common: 1, rare: 1.5, epic: 2.3, legendary: 3.5 };
+      const roleWeight = { melee: 1.15, ranged: 1.25, magic: 1.1 };
+      const score = (n: (typeof NPCS)[number]) => {
+        const lv = s.npcs[n.id]?.level ?? 1;
+        const b = n.bonus;
+        const combatStat =
+          (b.atkPct ?? 0) * 2 +
+          (b.bossDmgPct ?? 0) * 1.5 +
+          (b.critRate ?? 0) * 3 +
+          (b.critDmg ?? 0) * 0.8 +
+          (b.skillDmgPct ?? 0) * 1.2 +
+          (b.atkSpeedPct ?? 0) * 1.6 +
+          (b.hpPct ?? 0) * 0.8;
+        return (Math.log10(n.recruitCost + 10) * 25 + combatStat) * rarityWeight[n.rarity] * roleWeight[n.combatRole] * (1 + (lv - 1) * 0.25);
+      };
+      const best = NPCS.filter((n) => s.npcs[n.id]?.recruited)
+        .sort((a, b) => score(b) - score(a))
+        .slice(0, PARTY_MAX)
+        .map((n) => n.id);
+      if (best.length === 0) {
+        pushLog('💡 출전할 수 있는 영입 동료가 없습니다.');
+        return;
+      }
+      update((cur) => ({ ...cur, party: best }));
+      sfx.upgrade();
+      pushLog(`⚔️ 최강 스펙 동료 ${best.length}명 자동 출전 완료! (${best.map((id) => NPCS.find((n) => n.id === id)!.name).join(', ')})`);
+    },
+
+    autoAssignBuilding(targetId: BuildingId) {
+      const s = stateRef.current;
+      const bState = s.buildings[targetId];
+      const maxSlots = getBuildingUnlockedSlots(targetId, bState.level);
+      if (bState.level <= 0 || bState.assignedNpcIds.length >= maxSlots) {
+        pushLog('💡 이 건물에는 더 이상 빈 자리가 없습니다.');
+        return;
+      }
+
+      const nextBuildings = { ...s.buildings };
+      for (const b of BUILDINGS) {
+        nextBuildings[b.id] = { ...s.buildings[b.id], assignedNpcIds: [...s.buildings[b.id].assignedNpcIds] };
+      }
+      const nextNpcs = { ...s.npcs };
+      for (const n of NPCS) {
+        nextNpcs[n.id] = { ...s.npcs[n.id] };
+      }
+
+      const alreadyHere = new Set(nextBuildings[targetId].assignedNpcIds);
+      const racesHere = new Set(
+        nextBuildings[targetId].assignedNpcIds.map((id) => NPCS.find((n) => n.id === id)?.race).filter(Boolean)
+      );
+
+      const isLockedPreferredElsewhere = (npcId: string) => {
+        const curB = nextNpcs[npcId].assignedBuilding;
+        const def = NPCS.find((n) => n.id === npcId)!;
+        return curB !== null && curB !== targetId && curB === def.preferredBuilding;
+      };
+
+      const placeHere = (npcId: string) => {
+        const prevB = nextNpcs[npcId].assignedBuilding;
+        if (prevB) {
+          nextBuildings[prevB].assignedNpcIds = nextBuildings[prevB].assignedNpcIds.filter((x) => x !== npcId);
+        }
+        nextBuildings[targetId].assignedNpcIds.push(npcId);
+        nextNpcs[npcId].assignedBuilding = targetId;
+        alreadyHere.add(npcId);
+        const race = NPCS.find((n) => n.id === npcId)?.race;
+        if (race) racesHere.add(race);
+      };
+
+      let added = 0;
+      let prefAdded = 0;
+
+      // 1) Fill with preferred NPCs for THIS building (never overlapping, never pulling someone else's preferred)
+      const prefCandidates = NPCS.filter(
+        (n) =>
+          nextNpcs[n.id]?.recruited &&
+          n.preferredBuilding === targetId &&
+          !alreadyHere.has(n.id) &&
+          !isLockedPreferredElsewhere(n.id)
+      ).sort((a, b) => nextNpcs[b.id].level * b.recruitCost - nextNpcs[a.id].level * a.recruitCost);
+
+      for (const n of prefCandidates) {
+        if (nextBuildings[targetId].assignedNpcIds.length >= maxSlots) break;
+        placeHere(n.id);
+        added++;
+        prefAdded++;
+      }
+
+      // 2) If slots remain, fill ONLY with currently idle (unassigned) NPCs prioritizing new races (never stealing from other buildings)
+      const idleCandidates = NPCS.filter(
+        (n) => nextNpcs[n.id]?.recruited && nextNpcs[n.id].assignedBuilding === null && !alreadyHere.has(n.id)
+      ).sort((a, b) => {
+        const aNew = racesHere.has(a.race) ? 0 : 1;
+        const bNew = racesHere.has(b.race) ? 0 : 1;
+        if (aNew !== bNew) return bNew - aNew;
+        return nextNpcs[b.id].level * b.recruitCost - nextNpcs[a.id].level * a.recruitCost;
+      });
+
+      for (const n of idleCandidates) {
+        if (nextBuildings[targetId].assignedNpcIds.length >= maxSlots) break;
+        placeHere(n.id);
+        added++;
+      }
+
+      if (added === 0) {
+        pushLog('💡 이 건물에 새로 배치할 천직 또는 대기 중인 동료가 없습니다.');
+        return;
+      }
+      update((cur) => ({ ...cur, buildings: nextBuildings, npcs: nextNpcs }));
+      sfx.bossVictory();
+      const bName = BUILDINGS.find((b) => b.id === targetId)!.name;
+      pushLog(`🏰 [${bName}] 동료 ${added}명 자동 배치 완료! (천직 ${prefAdded}명 · 기존 천직 동료 유지)`);
+    },
+
     autoAssignNpcs() {
       const s = stateRef.current;
       const owned = BUILDINGS.filter((b) => s.buildings[b.id].level > 0).sort((a, b) => b.baseRent - a.baseRent);
       const recruited = NPCS.filter((n) => s.npcs[n.id]?.recruited).sort(
-        (a, b) => (s.npcs[b.id].level * b.recruitCost) - (s.npcs[a.id].level * a.recruitCost)
+        (a, b) => s.npcs[b.id].level * b.recruitCost - s.npcs[a.id].level * a.recruitCost
       );
       if (owned.length === 0 || recruited.length === 0) {
         pushLog('💡 자동 배치할 건물 또는 영입된 동료가 없습니다.');
@@ -857,21 +973,37 @@ export function useGame() {
       const nextNpcs = { ...s.npcs };
       const slotsLeft = new Map<BuildingId, number>();
       const racesIn = new Map<BuildingId, Set<string>>();
-
-      for (const b of BUILDINGS) {
-        nextBuildings[b.id] = { ...s.buildings[b.id], assignedNpcIds: [] };
-        slotsLeft.set(b.id, getBuildingUnlockedSlots(b.id, s.buildings[b.id].level));
-        racesIn.set(b.id, new Set());
-      }
-      for (const n of NPCS) {
-        nextNpcs[n.id] = { ...s.npcs[n.id], assignedBuilding: null };
-      }
-
       const placed = new Set<string>();
       let matchCount = 0;
 
-      // Pass 1: Preferred building (천직 1.5배) first
+      // Preserve every NPC already sitting in their preferred building (천직 유지!)
+      for (const b of BUILDINGS) {
+        const kept = s.buildings[b.id].assignedNpcIds.filter((id) => {
+          const def = NPCS.find((n) => n.id === id);
+          return def && def.preferredBuilding === b.id && s.npcs[id]?.recruited;
+        });
+        nextBuildings[b.id] = { ...s.buildings[b.id], assignedNpcIds: [...kept] };
+        const maxS = getBuildingUnlockedSlots(b.id, s.buildings[b.id].level);
+        slotsLeft.set(b.id, Math.max(0, maxS - kept.length));
+        const rSet = new Set<string>();
+        for (const id of kept) {
+          placed.add(id);
+          matchCount++;
+          const def = NPCS.find((n) => n.id === id);
+          if (def) rSet.add(def.race);
+        }
+        racesIn.set(b.id, rSet);
+      }
+      for (const n of NPCS) {
+        nextNpcs[n.id] = {
+          ...s.npcs[n.id],
+          assignedBuilding: placed.has(n.id) ? s.npcs[n.id].assignedBuilding : null,
+        };
+      }
+
+      // Pass 1: Place remaining preferred matches
       for (const n of recruited) {
+        if (placed.has(n.id)) continue;
         const pref = n.preferredBuilding;
         if ((slotsLeft.get(pref) ?? 0) > 0) {
           nextBuildings[pref].assignedNpcIds.push(n.id);
@@ -904,7 +1036,7 @@ export function useGame() {
 
       update((cur) => ({ ...cur, buildings: nextBuildings, npcs: nextNpcs }));
       sfx.bossVictory();
-      pushLog(`✨ 동료 ${placed.size}명 최적 자동 배치 완료! (천직 매칭 ${matchCount}명 · 다종족 시너지 우선)`);
+      pushLog(`✨ 동료 ${placed.size}명 최적 자동 배치 완료! (천직 매칭 ${matchCount}명 · 기존 천직 유지)`);
     },
 
     claimAdBoost(kind: AdBoostKind) {

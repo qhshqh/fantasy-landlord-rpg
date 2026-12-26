@@ -114,17 +114,17 @@ export const RELICS: Record<RelicId, RelicDef> = {
   fang: { name: '용사냥꾼의 송곳니', rarity: 'rare', icon: 'relic-fang', desc: '보스 피해 +4%', bonus: { bossDmgPct: 4 }, max: 50 },
   tome: { name: '지혜의 서', rarity: 'rare', icon: 'relic-tome', desc: '경험치 +4%', bonus: { xpPct: 4 }, max: 50 },
   rabbit: { name: '행운의 토끼발', rarity: 'rare', icon: 'relic-rabbit', desc: '장비 드롭 +2.5%', bonus: { dropPct: 2.5 }, max: 30 },
-  whetstone: { name: '룬 숫돌', rarity: 'rare', icon: 'skill-golden_slash', desc: '치명타 피해 +5%', bonus: { critDmg: 5 }, max: 50 },
+  whetstone: { name: '룬 숫돌', rarity: 'rare', icon: 'relic-whetstone', desc: '치명타 피해 +5%', bonus: { critDmg: 5 }, max: 50 },
   // Epic (4)
   hourglass: { name: '시간의 모래시계', rarity: 'epic', icon: 'relic-hourglass', desc: '재사용 대기시간 -1%', bonus: {}, max: 25 },
-  feather: { name: '질풍의 깃털', rarity: 'epic', icon: 'skill-allied_frenzy', desc: '공격속도 +2%', bonus: { atkSpeedPct: 2 }, max: 30 },
-  chalice: { name: '치유의 성수', rarity: 'epic', icon: 'skill-lords_blessing', desc: '초당 HP 회복 +6', bonus: { hpRegen: 6 }, max: 50 },
-  prism: { name: '비전 프리즘', rarity: 'epic', icon: 'skill-crimson_meteor', desc: '스킬 피해 +5%', bonus: { skillDmgPct: 5 }, max: 50 },
+  feather: { name: '질풍의 깃털', rarity: 'epic', icon: 'relic-feather', desc: '공격속도 +2%', bonus: { atkSpeedPct: 2 }, max: 30 },
+  chalice: { name: '치유의 성수', rarity: 'epic', icon: 'relic-chalice', desc: '초당 HP 회복 +6', bonus: { hpRegen: 6 }, max: 50 },
+  prism: { name: '비전 프리즘', rarity: 'epic', icon: 'relic-prism', desc: '스킬 피해 +5%', bonus: { skillDmgPct: 5 }, max: 50 },
   // Legendary (4)
-  crown: { name: '황금 제국의 왕관', rarity: 'legendary', icon: 'ui-gold', desc: '전체 월세 +6%, 골드 +6%', bonus: { globalRentPct: 6, goldGainPct: 6 }, max: 30 },
-  eye: { name: '심연의 눈동자', rarity: 'legendary', icon: 'skill-shadow', desc: '치명타율 +1.2%, 치명 피해 +6%', bonus: { critRate: 1.2, critDmg: 6 }, max: 30 },
-  heart: { name: '고룡의 심장', rarity: 'legendary', icon: 'skill-berserker', desc: '공격력 +5%, 최대 HP +5%', bonus: { atkPct: 5, hpPct: 5 }, max: 30 },
-  orb: { name: '대현자의 별빛 보주', rarity: 'legendary', icon: 'skill-mage', desc: '스킬 피해 +6%, 보스 피해 +5%', bonus: { skillDmgPct: 6, bossDmgPct: 5 }, max: 30 },
+  crown: { name: '황금 제국의 왕관', rarity: 'legendary', icon: 'relic-crown', desc: '전체 월세 +6%, 골드 +6%', bonus: { globalRentPct: 6, goldGainPct: 6 }, max: 30 },
+  eye: { name: '심연의 눈동자', rarity: 'legendary', icon: 'relic-eye', desc: '치명타율 +1.2%, 치명 피해 +6%', bonus: { critRate: 1.2, critDmg: 6 }, max: 30 },
+  heart: { name: '고룡의 심장', rarity: 'legendary', icon: 'relic-heart', desc: '공격력 +5%, 최대 HP +5%', bonus: { atkPct: 5, hpPct: 5 }, max: 30 },
+  orb: { name: '대현자의 별빛 보주', rarity: 'legendary', icon: 'relic-orb', desc: '스킬 피해 +6%, 보스 피해 +5%', bonus: { skillDmgPct: 6, bossDmgPct: 5 }, max: 30 },
 };
 
 /** Weighted relic gacha roll; avoids already-maxed relics when possible. */

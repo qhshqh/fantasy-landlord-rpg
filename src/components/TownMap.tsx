@@ -33,6 +33,8 @@ interface OverlapMenu {
 }
 
 const MAX_ZOOM = 1.65;
+const PAD_Y = 640; // Extended sky/hills (top) and meadow/courtyard (bottom) so portrait phones fill cleanly
+const WORLD_H = MAP_H + PAD_Y * 2;
 const WALK_SPEED = 46; // map pixels per second
 const CHAT_SEC = 7;
 const HERO = 'hero';
@@ -88,9 +90,13 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
     homes.current = next;
   }, [people, state.npcs]);
 
-  /** Minimum scale fits the entire 1536x1024 estate inside the frame without needing to drag. */
-  const getFitScale = (frame: HTMLDivElement) =>
-    Math.min(frame.clientWidth / MAP_W, frame.clientHeight / MAP_H) * 0.98;
+  /** Minimum scale always fits the full width of the 1536px estate so buildings are never cropped on phones. */
+  const getFitScale = (frame: HTMLDivElement) => {
+    const byW = (frame.clientWidth / MAP_W) * 0.99;
+    const byH = (frame.clientHeight / MAP_H) * 0.98;
+    // On portrait screens (frame taller than 3:2), fit by width so extended top/bottom terrain fills the screen
+    return frame.clientHeight / Math.max(1, frame.clientWidth) > MAP_H / MAP_W ? byW : Math.min(byW, byH);
+  };
 
   const applyView = (next: Partial<typeof view.current>) => {
     const frame = frameRef.current;
@@ -100,7 +106,7 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
     const v = { ...view.current, ...next };
     v.scale = Math.min(MAX_ZOOM, Math.max(fit, v.scale));
     const scaledW = MAP_W * v.scale;
-    const scaledH = MAP_H * v.scale;
+    const scaledH = WORLD_H * v.scale;
     v.x =
       scaledW <= frame.clientWidth
         ? (frame.clientWidth - scaledW) / 2
@@ -111,7 +117,7 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
         : Math.min(0, Math.max(frame.clientHeight - scaledH, v.y));
     view.current = v;
     world.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.scale})`;
-    world.style.setProperty('--zoom', String(Math.max(0.45, v.scale)));
+    world.style.setProperty('--zoom', String(Math.max(0.42, v.scale)));
   };
 
   const resetOverview = () => {
@@ -121,7 +127,7 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
     applyView({
       scale: fit,
       x: (frame.clientWidth - MAP_W * fit) / 2,
-      y: (frame.clientHeight - MAP_H * fit) / 2,
+      y: frame.clientHeight / 2 - (PAD_Y + MAP_H / 2) * fit,
     });
   };
 
@@ -139,13 +145,16 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
   useEffect(() => {
     const frame = frameRef.current;
     if (!frame) return;
+    let lastW = 0;
     const centre = () => {
       const fit = getFitScale(frame);
-      const scale = view.current.scale ? Math.max(fit, view.current.scale) : fit;
+      const widthChanged = Math.abs(frame.clientWidth - lastW) > 12;
+      lastW = frame.clientWidth;
+      const scale = !view.current.scale || widthChanged ? fit : Math.max(fit, view.current.scale);
       applyView({
         scale,
         x: (frame.clientWidth - MAP_W * scale) / 2,
-        y: (frame.clientHeight - MAP_H * scale) / 2,
+        y: frame.clientHeight / 2 - (PAD_Y + MAP_H / 2) * scale,
       });
     };
     centre();
@@ -253,7 +262,7 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
     const sx = e.clientX - box.left;
     const sy = e.clientY - box.top;
     const mx = (sx - view.current.x) / view.current.scale;
-    const my = (sy - view.current.y) / view.current.scale;
+    const my = (sy - view.current.y) / view.current.scale - PAD_Y;
 
     const found: TownPick[] = [primary];
     const seen = new Set<string>([pickKey(primary)]);
@@ -335,59 +344,69 @@ export const TownMap: React.FC<Props> = ({ state, stats, actions }) => {
           drag.current = { x: e.clientX, y: e.clientY, moved: true };
         }}
       >
-        <div ref={worldRef} className="town-world" style={{ width: MAP_W, height: MAP_H, backgroundImage: `url(${art.map})` }}>
-          {BUILDINGS.map((b) => {
-            const spot = BUILDING_SPOTS[b.id];
-            const level = state.buildings[b.id].level;
-            const open = isContentUnlocked(state, b.unlockZone);
-            const cost = getBuildingCost(b.id, level);
-            const active = pick?.kind === 'building' && pick.id === b.id;
-            return (
-              <button
-                key={b.id}
-                className={`town-building ${level ? 'owned' : open ? 'for-sale' : 'closed'} ${active ? 'active' : ''}`}
-                style={{ left: spot.x, top: spot.y + 4, width: spot.size, zIndex: spot.y }}
-                onClick={choose({ kind: 'building', id: b.id })}
-                aria-label={`${b.name}${level ? ` 레벨 ${level}` : open ? ' 매입 가능' : ' 잠김'}`}
-              >
-                <img src={art.building(b.id)} alt="" draggable={false} />
-                {level > 0 && (
-                  <span className="rent-coin" style={{ animationDelay: `${(spot.x % 7) * 0.4}s` }}>
-                    +{formatNum(stats.buildingRents[b.id] * 4)}
-                  </span>
-                )}
-                <span className="town-plate">
-                  {!open && <Lock size="1em" />}
-                  <b>{b.name}</b>
-                  {level > 0 ? <em>Lv.{level}</em> : open ? <em>매입 {formatNum(cost)}G</em> : null}
-                  {level > 0 && state.gold >= cost && <i title="증축 가능">▲</i>}
-                </span>
-              </button>
-            );
-          })}
+        <div ref={worldRef} className="town-world" style={{ width: MAP_W, height: WORLD_H }}>
+          {/* Top extended fantasy hills & forest canopy */}
+          <div className="town-ext town-ext-top" style={{ height: PAD_Y + 90 }} aria-hidden="true" />
+          {/* Bottom extended cobblestone approach & sunlit meadow */}
+          <div className="town-ext town-ext-bottom" style={{ top: PAD_Y + MAP_H - 90, height: PAD_Y + 90 }} aria-hidden="true" />
 
-          <button ref={setWalkerEl(HERO)} className="town-person lord" onClick={choose({ kind: 'hero' })} aria-label="내 영웅">
-            <HeroFigure heroClass={state.heroClass} gear={gearLook(state.equipped)} />
-            <span className="person-name">나</span>
-          </button>
-          {people.map((n) => {
-            const own = state.npcs[n.id];
-            return (
-              <button
-                key={n.id}
-                ref={setWalkerEl(n.id)}
-                className={`town-person ${own.recruited ? '' : 'stranger'}`}
-                onClick={choose({ kind: 'npc', id: n.id })}
-                aria-label={`${n.name}, ${own.recruited ? `레벨 ${own.level}` : '영입 가능'}`}
-              >
-                {chat === n.id && <span className="person-chat">{n.quote}</span>}
-                <img src={art.npc(n.id)} alt="" draggable={false} />
-                <span className="person-name" style={{ color: RACES[n.race].color }}>
-                  {own.recruited ? `${n.name} ${own.level}` : `${n.name} !`}
-                </span>
-              </button>
-            );
-          })}
+          <div
+            className="town-map-core"
+            style={{ top: PAD_Y, width: MAP_W, height: MAP_H, backgroundImage: `url(${art.map})` }}
+          >
+            {BUILDINGS.map((b) => {
+              const spot = BUILDING_SPOTS[b.id];
+              const level = state.buildings[b.id].level;
+              const open = isContentUnlocked(state, b.unlockZone);
+              const cost = getBuildingCost(b.id, level);
+              const active = pick?.kind === 'building' && pick.id === b.id;
+              return (
+                <button
+                  key={b.id}
+                  className={`town-building ${level ? 'owned' : open ? 'for-sale' : 'closed'} ${active ? 'active' : ''}`}
+                  style={{ left: spot.x, top: spot.y + 4, width: spot.size, zIndex: spot.y }}
+                  onClick={choose({ kind: 'building', id: b.id })}
+                  aria-label={`${b.name}${level ? ` 레벨 ${level}` : open ? ' 매입 가능' : ' 잠김'}`}
+                >
+                  <img src={art.building(b.id)} alt="" draggable={false} />
+                  {level > 0 && (
+                    <span className="rent-coin" style={{ animationDelay: `${(spot.x % 7) * 0.4}s` }}>
+                      +{formatNum(stats.buildingRents[b.id] * 4)}
+                    </span>
+                  )}
+                  <span className="town-plate">
+                    {!open && <Lock size="1em" />}
+                    <b>{b.name}</b>
+                    {level > 0 ? <em>Lv.{level}</em> : open ? <em>매입 {formatNum(cost)}G</em> : null}
+                    {level > 0 && state.gold >= cost && <i title="증축 가능">▲</i>}
+                  </span>
+                </button>
+              );
+            })}
+
+            <button ref={setWalkerEl(HERO)} className="town-person lord" onClick={choose({ kind: 'hero' })} aria-label="내 영웅">
+              <HeroFigure heroClass={state.heroClass} gear={gearLook(state.equipped)} />
+              <span className="person-name">나</span>
+            </button>
+            {people.map((n) => {
+              const own = state.npcs[n.id];
+              return (
+                <button
+                  key={n.id}
+                  ref={setWalkerEl(n.id)}
+                  className={`town-person ${own.recruited ? '' : 'stranger'}`}
+                  onClick={choose({ kind: 'npc', id: n.id })}
+                  aria-label={`${n.name}, ${own.recruited ? `레벨 ${own.level}` : '영입 가능'}`}
+                >
+                  {chat === n.id && <span className="person-chat">{n.quote}</span>}
+                  <img src={art.npc(n.id)} alt="" draggable={false} />
+                  <span className="person-name" style={{ color: RACES[n.race].color }}>
+                    {own.recruited ? `${n.name} ${own.level}` : `${n.name} !`}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 

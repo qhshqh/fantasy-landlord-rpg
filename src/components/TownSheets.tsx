@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowUpCircle, Hammer, Lock, Swords, TrendingUp, UserPlus } from 'lucide-react';
+import { ArrowUpCircle, Hammer, Lock, Sparkles, Swords, TrendingUp, UserPlus } from 'lucide-react';
 import { BUILDINGS, NPCS, RACES, RANKS, RARITY_META, ZONES } from '../data/gameData';
 import { CLASSES, PARTY_MAX } from '../data/rpgData';
 import { art } from '../data/townData';
@@ -61,7 +61,18 @@ export const BuildingSheet: React.FC<SheetProps & { id: BuildingId; stats: Deriv
 
       {own.level > 0 && (
         <>
-          <h4>일하는 동료</h4>
+          <div className="row-between" style={{ marginTop: 14, marginBottom: 7 }}>
+            <h4 style={{ margin: 0 }}>일하는 동료 ({own.assignedNpcIds.length}/{slots})</h4>
+            <button
+              className="btn-gold"
+              style={{ padding: '4px 10px', fontSize: '0.75rem' }}
+              disabled={own.assignedNpcIds.length >= slots}
+              onClick={() => actions.autoAssignBuilding(id)}
+              title="다른 건물에 천직으로 배치된 동료는 빼지 않고, 이 건물의 천직 동료와 빈자리 시너지를 자동으로 채웁니다"
+            >
+              <Sparkles size={13} /> 자동 배치
+            </button>
+          </div>
           <div className="sheet-slots">
             {SLOT_LEVELS.slice(0, b.maxSlots).map((need, i) => {
               const npc = NPCS.find((n) => n.id === own.assignedNpcIds[i]);

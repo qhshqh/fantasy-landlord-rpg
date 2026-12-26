@@ -357,7 +357,8 @@ export function App() {
                   onRecruitNpc={actions.recruitNpc}
                   onUpgradeNpc={actions.upgradeNpc}
                   onToggleParty={actions.toggleParty}
-                  onAutoAssign={actions.autoAssignNpcs}
+                  onAutoParty={actions.autoParty}
+                  onAssignNpc={actions.assignNpc}
                 />
               )}
               {activeTab === 'adventure' && <AdventurePanel state={state} actions={actions} />}

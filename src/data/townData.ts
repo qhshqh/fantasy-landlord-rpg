@@ -22,16 +22,28 @@ const MONSTER_FILES = new Map(
   ZONES.flatMap((z) => [[z.boss.name, `boss${z.id}`] as const, ...z.monsters.map((m, i) => [m.name, `mob${z.id}-${i}`] as const)])
 );
 
+const SVG_NPCS = new Set(['bryn', 'korg', 'lyra', 'vex', 'nyx', 'drake']);
+const SVG_ICONS = new Set([
+  'relic-whetstone',
+  'relic-feather',
+  'relic-chalice',
+  'relic-prism',
+  'relic-crown',
+  'relic-eye',
+  'relic-heart',
+  'relic-orb',
+]);
+
 const dir = `${import.meta.env.BASE_URL}art/`;
 export const art = {
   map: `${dir}town/map.webp`,
   building: (id: BuildingId) => `${dir}buildings/${id}.webp`,
-  npc: (id: string) => `${dir}npcs/${id}.webp`,
+  npc: (id: string) => `${dir}npcs/${id}.${SVG_NPCS.has(id) ? 'svg' : 'webp'}`,
   /** The bare hero in this class's armour of that rarity: no weapon, helm or cloak. */
   body: (id: string | null, armor: Rarity, pose: 'idle' | 'attack') => `${dir}heroes/${id ?? 'novice'}-${armor}-${pose}.webp`,
   /** Used both as an inventory icon and as a layer on the hero. */
   gear: (kind: string, rarity: Rarity) => `${dir}gear/${kind}-${rarity}.webp`,
-  icon: (name: string) => `${dir}icons/${name}.webp`,
+  icon: (name: string) => `${dir}icons/${name}.${SVG_ICONS.has(name) ? 'svg' : 'webp'}`,
   /** Elites carry a prefix ("거대한 들쥐"), so match on the end of the name. */
   monster: (name: string) => {
     const file = MONSTER_FILES.get(name) ?? [...MONSTER_FILES].find(([base]) => name.endsWith(base))?.[1];
