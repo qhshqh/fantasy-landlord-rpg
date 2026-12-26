@@ -1090,8 +1090,8 @@ select:focus-visible {
   15%, 45% { opacity: 1; }
   65%, 100% { opacity: 0; transform: translate(-50%, -46px); }
 }
-.town-person { left: 0; top: 0; width: 84px; will-change: transform; }
-.town-person.lord { width: 98px; }
+.town-person { left: 0; top: 0; width: 88px; will-change: transform; }
+.town-person.lord { width: 92px; }
 .town-person::before {
   content: '';
   position: absolute;
@@ -1362,6 +1362,6 @@ select:focus-visible {
   .item-icon.legendary::after { animation: none; opacity: 0; }
 }
 
-/* The hero canvas is wide enough for a spear-length weapon, so size it by height */
-.town-person.lord canvas { width: auto; height: 156px; margin-left: 50%; translate: -50%; }
+/* The hero canvas is wide enough for a spear-length weapon, so size it by height to match NPCs */
+.town-person.lord canvas { width: auto; height: 128px; margin-left: 50%; translate: -50%; }
 .hero-figure.sheet-art.person { height: 170px; margin: -34px 0 0; object-fit: cover; }

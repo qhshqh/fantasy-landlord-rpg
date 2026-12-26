@@ -2,22 +2,36 @@ import { art } from '../../data/townData';
 import { draw, glow, oval, white, type Ctx, type Scene } from './art';
 import { shadow, stand } from './sprites';
 
+/** Balanced RPG party formation right behind & flanking the hero (228, 294). */
+const WIDE_SLOTS: [number, number][] = [
+  [132, 272],
+  [96, 304],
+  [154, 326],
+];
+const TALL_SLOTS: [number, number][] = [
+  [148, 268],
+  [136, 318],
+  [184, 338],
+];
+const ALLY_HEIGHT = 108;
+
 export function allies(c: Ctx, s: Scene, t: number, tall: boolean): void {
+  const slots = tall ? TALL_SLOTS : WIDE_SLOTS;
   s.allyNpcs.forEach((ally, i) => {
     const p = ally.attackAnim;
-    const row = Math.floor(i / 3);
-    const x = tall ? 138 + (i % 3) * 84 : 32 + (i % 3) * 38 + row * 16;
-    const y = tall ? 372 + (i % 2) * 14 : 262 + (i % 3) * 22 - row * 26;
+    const [bx, by] = slots[i] ?? [100 + i * 24, 290];
+    const x = bx;
+    const y = by;
     c.save();
-    c.translate(x + (ally.role === 'melee' ? p * 90 : p * 8), y);
-    shadow(c, 30);
-    c.rotate(p * 0.12);
-    c.scale(1, 1 + 0.02 * Math.sin(t * 3.4 + i * 1.7));
-    stand(c, art.npc(ally.id), 82);
+    c.translate(x + (ally.role === 'melee' ? p * 84 : p * 10), y);
+    shadow(c, 42);
+    c.rotate(p * 0.1);
+    c.scale(1, 1 + 0.018 * Math.sin(t * 3.4 + i * 1.7));
+    stand(c, art.npc(ally.id), ALLY_HEIGHT);
     c.restore();
     if (p <= 0 || ally.role === 'melee') return;
     c.save();
-    c.translate(460 - (430 - x) * p, 226 + (y - 270) * p - 50 * Math.sin(Math.PI * p));
+    c.translate(460 - (430 - x) * p, 226 + (y - 270) * p - 46 * Math.sin(Math.PI * p));
     if (ally.role === 'ranged') draw(c, 'M-32 0H0L-7 -5 5 0 -7 5 0 0', '', white);
     else {
       glow(c, 0, 0, 28, ally.color, 0.9);

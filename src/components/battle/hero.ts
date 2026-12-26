@@ -4,7 +4,7 @@ import { draw, glow, gold, oval, white, type Ctx, type Scene } from './art';
 import { BODY_HEIGHT, heroSprite } from './heroSprite';
 import { aura, shadow, stand } from './sprites';
 
-const HEIGHT = 132;
+const HEIGHT = 122;
 const SPARK = 'M0 -6L1.5 -1.5 6 0 1.5 1.5 0 6 -1.5 1.5 -6 0 -1.5 -1.5Z';
 const shines = (r?: Rarity): r is Rarity => r !== undefined && r !== 'common';
 
@@ -12,8 +12,8 @@ export function hero(c: Ctx, s: Scene, t: number, calm: boolean): void {
   const swing = s.heroAttackAnim;
   const pose = heroSprite(s.heroClass, s.gear, swing > 0.15 ? 'attack' : 'idle');
   c.save();
-  c.translate(212 + 66 * swing - 14 * s.heroHurtAnim, 296);
-  shadow(c, 58);
+  c.translate(228 + 62 * swing - 14 * s.heroHurtAnim, 294);
+  shadow(c, 54);
   if (s.blessingActive) {
     glow(c, 0, -58, 96, '#63ffc5');
     oval(c, 0, 0, 48 + Math.sin(t * 5) * 4, 11, '', '#8dffd2', 3);
@@ -21,7 +21,7 @@ export function hero(c: Ctx, s: Scene, t: number, calm: boolean): void {
   if (shines(s.gear.boots)) boots(c, RARITY_META[s.gear.boots].color, t, swing);
   if (pose) {
     // The sprite carries headroom for tall weapons, so scale by the body inside it
-    const height = ((HEIGHT + s.heroTier * 7) * pose.height) / BODY_HEIGHT;
+    const height = ((HEIGHT + s.heroTier * 4) * pose.height) / BODY_HEIGHT;
     const { weapon, armor } = s.gear;
     c.save();
     c.scale(1 - 0.012 * Math.sin(t * 3), 1 + 0.018 * Math.sin(t * 3));

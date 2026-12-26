@@ -605,7 +605,7 @@ export const EQUIPMENT_META: Record<
     name: '상인의 망토',
     baseCost: 50,
     costScale: 1.33,
-    statDesc: '골드 획득량 & 구걸 수익 증가',
+    statDesc: '골드 획득량 & 수금 수익 증가',
     tiers: ['해진 포대기', '행상인 망토', '비단 외투', '길드장 망토', '영주의 벨벳', '황금 제국 망토'],
   },
 };

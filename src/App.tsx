@@ -8,7 +8,6 @@ import {
   Lock,
   PlayCircle,
   ScrollText,
-  Shield,
   ShieldAlert,
   Swords,
   Trophy,
@@ -151,7 +150,6 @@ export function App() {
             <div className="view-switch">
               <button className={view === 'battle' ? 'active' : ''} aria-pressed={view === 'battle'} onClick={() => setView('battle')}>
                 <Swords size={17} /> 전투
-                {view === 'town' && hud.charging && <span className="tab-dot">!</span>}
               </button>
               <button className={view === 'town' ? 'active' : ''} aria-pressed={view === 'town'} onClick={() => setView('town')}>
                 <Building2 size={17} /> 내 영지
@@ -261,14 +259,9 @@ export function App() {
 
                 <div className="controls">
                   <div className="hustle-row">
-                    <button className={`guard-btn ${hud.charging ? 'alert' : ''}`} disabled={hud.guardCd > 0} onClick={actions.guard}>
-                      <Shield size={17} />
-                      {hud.guardCd > 0 ? `${hud.guardCd.toFixed(1)}초` : hud.charging ? '지금 막기!' : '방어'}
-                      {hud.guardCd <= 0 && !hud.charging && <span className="wide-only">(Space)</span>}
-                    </button>
                     <button className="hustle-btn" onClick={actions.beg}>
                       <HandCoins size={18} />
-                      {stats.rankIndex === 0 ? '동냥' : '수금'} +{formatNum(stats.clickGold)} G
+                      수금 +{formatNum(stats.clickGold)} G
                     </button>
                   </div>
                   <div className="hustle-row">

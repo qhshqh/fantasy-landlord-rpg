@@ -231,7 +231,7 @@ export const QUESTS: QuestDef[] = [
   { title: '몽둥이를 갈아라', speaker: '떠돌이 대장장이', race: 'dwarf', story: '그 몽둥이로 쥐나 잡겠나! 손 좀 봐주지.', goal: 'forgeLevels', target: 3, goalText: '장비 강화 합계 3회', gems: 5, item: 'rare' },
   { title: '새 옷 입기', speaker: '떠돌이 대장장이', race: 'dwarf', story: '주운 장비를 가방에 썩히지 말고 몸에 걸치게. 그게 모험가야.', goal: 'equipped', target: 2, goalText: '장비 2부위 착용', gems: 5 },
   { title: '첫 동료', speaker: '레오', race: 'human', story: '사장님! 저 월급은 나중에 받아도 됩니다. 정말로요!', goal: 'recruited', target: 1, goalText: '동료 1명 영입', gems: 5 },
-  { title: '골목의 주인', speaker: '노숙자 톰', race: 'human', story: '빅랫 놈이 통행세를 걷고 있어. 붉게 빛나면 큰 공격이 오니 꼭 막게!', goal: 'worldIndex', target: 1, goalText: '골목대장 빅랫 격파', gems: 10, item: 'rare' },
+  { title: '골목의 주인', speaker: '노숙자 톰', race: 'human', story: '빅랫 놈이 통행세를 걷고 있어. 장비와 동료를 갖추고 혼내 주게!', goal: 'worldIndex', target: 1, goalText: '골목대장 빅랫 격파', gems: 10, item: 'rare' },
   { title: '적재적소', speaker: '레오', race: 'human', story: '사람마다 맞는 자리가 있죠. 저를 가게에 세워 주세요!', goal: 'assigned', target: 1, goalText: '건물에 동료 1명 배치', gems: 5 },
   { title: '길을 고르다', speaker: '은퇴한 용병 가웬', race: 'human', story: '검을 오래 쥔 자에겐 자기만의 길이 생기지. 이제 자네 차례군.', goal: 'class', target: 1, goalText: '영웅 레벨 10 달성 후 전직', gems: 15, item: 'epic' },
   { title: '습격대 소탕', speaker: '상단주 릭스', race: 'goblin', story: '동족이라고 봐주지 마십쇼. 저놈들은 제 마차도 털었습니다!', goal: 'worldIndex', target: 2, goalText: '황금 이빨 족장 격파', gems: 10, item: 'rare' },

@@ -88,7 +88,7 @@ const ENEMY_X = 465;
 
 const HEAVY_EVERY = 4; // every 4th boss attack is a heavy one
 const HEAVY_CHARGE_SEC = 1.5;
-const HEAVY_MULT = 2.6;
+const HEAVY_MULT = 1.85;
 const ENRAGE_MULT = 1.4;
 const MIN_DAMAGE_SHARE = 0.1; // defence never blocks more than 90%
 const GUARD_SEC = 1.2;
@@ -583,20 +583,16 @@ export function useGame() {
     };
   }, [pushLog]);
 
-  // 1-5 cast skills, Space guards
+  // 1-5 cast skills
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.repeat || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
       const skill = SKILLS.find((k) => k.hotkey === e.key);
       if (skill) castSkill(skill.id);
-      if (e.code === 'Space' && !(e.target instanceof HTMLButtonElement)) {
-        e.preventDefault();
-        guard();
-      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [castSkill, guard]);
+  }, [castSkill]);
 
   // Game loop: 20 ticks/sec simulation, 5Hz React UI flush
   useEffect(() => {
@@ -618,10 +614,6 @@ export function useGame() {
       }
       if (foe.charge > 0) {
         foe.charge += dt / HEAVY_CHARGE_SEC;
-        if (b.autoGuard && foe.charge > 0.7) {
-          b.autoGuard = false;
-          guard();
-        }
         if (foe.charge >= 1) {
           foe.charge = 0;
           enemyStrikes(true);
@@ -633,9 +625,7 @@ export function useGame() {
       b.enemyTimer -= 1;
       if (foe.isBoss && foe.attacks % HEAVY_EVERY === HEAVY_EVERY - 1) {
         foe.charge = 0.01;
-        // Auto mode only blocks half of them, so guarding by hand stays worth it.
-        b.autoGuard = stateRef.current.shop.monthlyPass && stateRef.current.autoSkill && Math.random() < 0.5;
-        spawnText(ENEMY_X, 150, '강공격 준비!', '#f87171', 19);
+        spawnText(ENEMY_X, 150, '강공격!', '#f87171', 19);
       } else {
         enemyStrikes(false);
       }
@@ -1170,7 +1160,7 @@ export function useGame() {
 
     challengeBoss() {
       goTo({ stageInZone: 6 });
-      pushLog(`⚔️ 구역 보스 [${enemyRef.current.name}]에게 도전합니다! 붉게 빛나면 방어하세요.`);
+      pushLog(`⚔️ 구역 보스 [${enemyRef.current.name}]에게 도전합니다!`);
     },
 
     selectZone(zoneId: number) {
