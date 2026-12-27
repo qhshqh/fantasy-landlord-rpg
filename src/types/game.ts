@@ -27,6 +27,11 @@ export type BuildingId =
   | 'spire'
   | 'citadel';
 
+export type LeaseId = 'stable' | 'greedy' | 'support';
+
+/** Things buildings make for the hero. */
+export type ConsumableId = 'food' | 'forgeStone' | 'highStone' | 'elixir' | 'goldTicket' | 'relicShard' | 'gateKey' | 'contract';
+
 export type SkillId =
   | 'golden_slash'
   | 'crimson_meteor'
@@ -275,6 +280,20 @@ export interface FantasyEventDef {
 export interface BuildingState {
   level: number;
   assignedNpcIds: string[];
+  lease?: LeaseId; // 'stable' until the player picks another
+}
+
+/** A building held by raiders until the player wins it back. */
+export interface Raid {
+  buildingId: BuildingId;
+  startedAt: number;
+  bossPower: number; // the stageProgress the raid boss is measured on
+}
+
+export interface Dispatch {
+  rivalId: string;
+  npcIds: string[];
+  endsAt: number;
 }
 
 export interface NpcState {
@@ -337,6 +356,17 @@ export interface SaveState {
   bestProgress: number; // most stages ever cleared; ranks the player
   bossFailed: boolean; // lost to this zone boss; hunt the last stage until a rematch
   difficulty: number;
+  // Gate boxes
+  gateBoxes: number;
+  boxesOpened: number;
+  boxItem: Item | null; // out of its box, waiting for the player to wear or sell it
+  autoBox: boolean;
+  // Town
+  raid: Raid | null;
+  harvest: Partial<Record<BuildingId, number>>; // when each building was last emptied
+  consumables: Record<ConsumableId, number>;
+  dispatch: Dispatch | null;
+  rankPoints: number;
   // Counters
   elitesKilled: number;
   bossKills: number;

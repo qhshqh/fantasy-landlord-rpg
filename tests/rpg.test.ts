@@ -11,6 +11,8 @@ import { art, skillIcon, townOf, TOWNS } from '../src/data/townData';
 import type { ClassId, SaveState } from '../src/types/game';
 import { bulkCost, computeDerivedStats, formatNum, getEquipCost, getNpcMaxLevel, npcBonusText } from '../src/utils/format';
 import * as rpg from '../src/utils/rpg';
+import './estate.test';
+import { CONSUMABLES } from '../src/data/estateData';
 import { seededRng, simulate } from './simulate';
 
 const NO_BUFFS = { blessing: false, goldRush: false, frenzy: false };
@@ -287,7 +289,8 @@ test('every building, person, monster, zone, piece of gear and icon has its pict
     ]),
     ...classes.flatMap((c) => SKILLS.map((k) => art.icon(skillIcon(k.id, c)))),
     ...Object.values(RELICS).map((r) => art.icon(r.icon)),
-    ...['gold', 'gem', 'chest', 'quests', 'hero', 'gear', 'npcs', 'adventure', 'relics'].map((name) => art.icon(`ui-${name}`)),
+    ...['gold', 'gem', 'chest', 'quests', 'hero', 'gear', 'npcs', 'adventure', 'relics', 'box'].map((name) => art.icon(`ui-${name}`)),
+    ...Object.values(CONSUMABLES).map((c) => art.icon(c.icon)),
     ...(Object.keys(CLASSES) as ClassId[]).map(art.classArt),
     ...ZONES.flatMap((z) => [art.zone(z.id), ...[...z.monsters, z.boss].map((m) => art.monster(m.name))]),
   ];

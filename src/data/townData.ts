@@ -32,7 +32,7 @@ export const BUILDING_SPOTS: Record<BuildingId, { x: number; y: number; size: nu
 
 /** One town per difficulty chapter, in the order they open. */
 export const TOWNS = ['헌터 타운', '스카이 하버'];
-export const townOf = (b: BuildingDef): number => Math.floor(b.unlockZone / ZONES_PER_DIFFICULTY);
+export const townOf = (b: Pick<BuildingDef, 'unlockZone'>): number => Math.floor(b.unlockZone / ZONES_PER_DIFFICULTY);
 
 const MONSTER_FILES = new Map(
   ZONES.flatMap((z) => [[z.boss.name, `boss${z.id}`] as const, ...z.monsters.map((m, i) => [m.name, `mob${z.id}-${i}`] as const)])

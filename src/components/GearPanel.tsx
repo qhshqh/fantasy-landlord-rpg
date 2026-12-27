@@ -5,6 +5,7 @@ import { CHEST_GEMS, INVENTORY_MAX, RARITY_ORDER } from '../data/rpgData';
 import type { EquipSlot, Rarity, SaveState } from '../types/game';
 import type { GameActions } from '../useGame';
 import { formatNum, getEquipCost, getEquipTierName } from '../utils/format';
+import { CONSUMABLES, STONE_LEVELS } from '../data/estateData';
 import { gearLook, isUpgrade, itemName, itemScore, sellPrice } from '../utils/rpg';
 import { GameIcon } from './GameIcon';
 import { HeroFigure } from './HeroFigure';
@@ -82,6 +83,13 @@ export const GearPanel: React.FC<{ state: SaveState; actions: GameActions }> = (
           </div>
           <LevelButtons label="단조" level={level} gold={state.gold} costAt={(l) => getEquipCost(slot, l)} onUp={(n) => actions.forge(slot, n)} />
         </div>
+        {(Object.keys(STONE_LEVELS) as (keyof typeof STONE_LEVELS)[])
+          .filter((stone) => state.consumables[stone] > 0)
+          .map((stone) => (
+            <button key={stone} className="btn-outline stone-btn" onClick={() => actions.forgeWithStone(slot, stone)}>
+              <GameIcon name={CONSUMABLES[stone].icon} size={24} /> {CONSUMABLES[stone].name}으로 무료 단조 +{STONE_LEVELS[stone]} <b>({state.consumables[stone]}개)</b>
+            </button>
+          ))}
       </div>
 
       <div className="section-title">

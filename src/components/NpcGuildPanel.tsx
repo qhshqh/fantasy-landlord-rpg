@@ -1,11 +1,12 @@
 import React, { useState, type CSSProperties } from 'react';
 import { Hammer, Lock, MapPin, Swords, UserPlus, X } from 'lucide-react';
-import { BUILDINGS, NPCS, RACES, RARITY_META, ZONES } from '../data/gameData';
-import { PARTY_MAX } from '../data/rpgData';
+import { BUILDINGS, NPCS, RACES, RARITY_META } from '../data/gameData';
+import { difficultyName, PARTY_MAX, ZONES_PER_DIFFICULTY } from '../data/rpgData';
 import { art } from '../data/townData';
 import type { BuildingId, RaceId, SaveState } from '../types/game';
 import { formatNum, getBuildingUnlockedSlots, getNpcMaxLevel, getNpcUpgradeCost, npcBonusText } from '../utils/format';
-import { isContentUnlocked } from '../utils/rpg';
+import { isAway } from '../utils/estate';
+import { isContentUnlocked, worldName } from '../utils/rpg';
 import { LevelButtons } from './LevelButtons';
 import { NpcPortrait } from './NpcPortrait';
 
@@ -35,7 +36,7 @@ export const NpcGuildPanel: React.FC<NpcGuildPanelProps> = ({
   const [raceFilter, setRaceFilter] = useState<RaceId | 'all'>('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const filtered = NPCS.filter((n) => raceFilter === 'all' || n.race === raceFilter);
+  const filtered = NPCS.filter((n) => raceFilter === 'all' || n.race === raceFilter).sort((a, b) => a.unlockZone - b.unlockZone || a.recruitCost - b.recruitCost);
   const recruitedCount = NPCS.filter((n) => state.npcs[n.id]?.recruited).length;
   const selected = selectedId ? NPCS.find((n) => n.id === selectedId) ?? null : null;
 
@@ -94,6 +95,7 @@ export const NpcGuildPanel: React.FC<NpcGuildPanelProps> = ({
             >
               <div className="npc-tile-badges">
                 {inParty && <span className="badge badge-match">출전</span>}
+                {isAway(state, n.id) && <span className="badge badge-synergy">파견</span>}
                 {isMatched && <span className="badge badge-gold">천직</span>}
                 {canRecruit && <span className="badge badge-recruit">영입 가능</span>}
                 {!unlocked && <Lock size={12} color="#fca5a5" />}
@@ -105,7 +107,7 @@ export const NpcGuildPanel: React.FC<NpcGuildPanelProps> = ({
               </div>
               <div className="npc-tile-foot">
                 {!unlocked
-                  ? `${n.unlockZone + 1}구역`
+                  ? `${difficultyName(Math.floor(n.unlockZone / ZONES_PER_DIFFICULTY))} ${(n.unlockZone % ZONES_PER_DIFFICULTY) + 1}구역`
                   : nState?.recruited
                     ? nState.level >= getNpcMaxLevel(n) ? `Lv.${nState.level} 만렙` : `Lv.${nState.level} / ${getNpcMaxLevel(n)}`
                     : `${formatNum(n.recruitCost)}G`}
@@ -129,9 +131,11 @@ export const NpcGuildPanel: React.FC<NpcGuildPanelProps> = ({
         const maxLevel = getNpcMaxLevel(n);
         const maxed = nState.level >= maxLevel;
         const inParty = state.party.includes(n.id);
+        const away = isAway(state, n.id);
         const prefState = state.buildings[n.preferredBuilding];
         const canSendPref =
           nState.recruited &&
+          !away &&
           nState.assignedBuilding !== n.preferredBuilding &&
           prefState.level > 0 &&
           prefState.assignedNpcIds.length < getBuildingUnlockedSlots(n.preferredBuilding, prefState.level);
@@ -184,16 +188,18 @@ export const NpcGuildPanel: React.FC<NpcGuildPanelProps> = ({
                   {!nState.recruited
                     ? unlocked
                       ? '미영입 (영입 가능)'
-                      : `${ZONES[n.unlockZone].name} 해금 필요`
+                      : `${worldName(n.unlockZone)} 해금 필요`
                     : assignedBuilding
                       ? `${assignedBuilding.name} 근무 중${assignedBuilding.id === n.preferredBuilding ? ' (천직 1.5배!)' : ''}`
-                      : '타운 대기 중 (효과 50%)'}
+                      : away
+                        ? '라이벌 상권에 파견 중 (효과 50%)'
+                        : '타운 대기 중 (효과 50%)'}
                 </dd>
               </dl>
 
               {!unlocked ? (
                 <div className="sheet-lock">
-                  <Lock size={14} /> {ZONES[n.unlockZone].name} 구역에 도달하면 영입할 수 있습니다.
+                  <Lock size={14} /> {worldName(n.unlockZone)} 구역에 도달하면 영입할 수 있습니다.
                 </div>
               ) : !nState.recruited ? (
                 <button
@@ -214,7 +220,7 @@ export const NpcGuildPanel: React.FC<NpcGuildPanelProps> = ({
                     <button
                       className={`auto-toggle ${inParty ? 'active' : ''}`}
                       style={{ flex: 1, justifyContent: 'center' }}
-                      disabled={!inParty && state.party.length >= PARTY_MAX}
+                      disabled={away || (!inParty && state.party.length >= PARTY_MAX)}
                       onClick={() => onToggleParty(n.id)}
                     >
                       <Swords size={14} /> {inParty ? '출전 중 (빼기)' : `전투 출전 (${state.party.length}/${PARTY_MAX})`}

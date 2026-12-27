@@ -2,11 +2,14 @@ import React from 'react';
 import { Hammer, Lock, Sparkles, Swords, TrendingUp, UserPlus } from 'lucide-react';
 import { BUILDINGS, NPCS, RACES, RANKS, RARITY_META } from '../data/gameData';
 import { CLASSES, PARTY_MAX } from '../data/rpgData';
+import { CONSUMABLES, LEASES, PRODUCE, RAID_PAYBACK, TREND_RENT_MULT } from '../data/estateData';
 import { art } from '../data/townData';
-import type { BuildingId, DerivedStats, SaveState } from '../types/game';
+import type { BuildingId, DerivedStats, LeaseId, SaveState } from '../types/game';
 import type { GameActions } from '../useGame';
 import { formatNum, getBuildingCost, getBuildingUnlockedSlots, getNpcMaxLevel, getNpcUpgradeCost, npcBonusText } from '../utils/format';
+import { harvestReady, isAway, trendOf } from '../utils/estate';
 import { classTier, gearLook, isContentUnlocked, worldName } from '../utils/rpg';
+import { GameIcon } from './GameIcon';
 import { HeroFigure } from './HeroFigure';
 import { LevelButtons } from './LevelButtons';
 import type { TownPick } from './TownMap';
@@ -20,19 +23,39 @@ interface SheetProps {
   onPick: (pick: TownPick) => void;
 }
 
-export const BuildingSheet: React.FC<SheetProps & { id: BuildingId; stats: DerivedStats }> = ({ id, state, stats, actions, onPick }) => {
+export const BuildingSheet: React.FC<SheetProps & { id: BuildingId; stats: DerivedStats; slot: number; onFight: () => void }> = ({ id, state, stats, actions, onPick, slot, onFight }) => {
   const b = BUILDINGS.find((x) => x.id === id)!;
   const own = state.buildings[id];
   const open = isContentUnlocked(state, b.unlockZone);
   const cost = getBuildingCost(id, own.level);
   const synergy = stats.buildingSynergies[id];
   const slots = getBuildingUnlockedSlots(id, own.level);
-  const free = NPCS.filter((n) => state.npcs[n.id].recruited && state.npcs[n.id].assignedBuilding !== id).sort(
+  const trend = trendOf(slot);
+  const made = PRODUCE[id];
+  const product = made.item === 'gems' ? { name: '보석', icon: 'ui-gem', desc: '바로 쓰는 보석' } : CONSUMABLES[made.item];
+  const ready = harvestReady(state, id, Date.now());
+  const lease = own.lease ?? 'stable';
+  const free = NPCS.filter((n) => state.npcs[n.id].recruited && state.npcs[n.id].assignedBuilding !== id && !isAway(state, n.id)).sort(
     (x, y) => Number(y.preferredBuilding === id) - Number(x.preferredBuilding === id)
   );
 
   return (
     <>
+      {state.raid?.buildingId === id && (
+        <div className="raid-box">
+          <b>습격당한 건물입니다!</b>
+          <p className="muted-sm">월세가 절반으로 줄었습니다. 탈환하면 못 받은 월세의 {RAID_PAYBACK}배, 보석, 영웅 이상 장비를 받습니다.</p>
+          <button
+            className="boss-btn"
+            onClick={() => {
+              actions.startRaidBattle();
+              onFight();
+            }}
+          >
+            <Swords size={16} /> 탈환 전투 시작
+          </button>
+        </div>
+      )}
       <img className="sheet-art" src={art.building(id)} alt="" />
       <h3>
         {b.name} {own.level > 0 && <span className="badge badge-gold">Lv.{own.level}</span>}
@@ -40,9 +63,16 @@ export const BuildingSheet: React.FC<SheetProps & { id: BuildingId; stats: Deriv
       <p className="muted-sm">{b.subtitle}</p>
       <dl className="sheet-facts">
         <dt>월세</dt>
-        <dd className="gold-text">{formatNum(stats.buildingRents[id])} G/초</dd>
+        <dd className="gold-text">
+          {formatNum(stats.buildingRents[id])} G/초
+          {trend.buildings.includes(id) && <span className="badge badge-gold"> {trend.name} {TREND_RENT_MULT}배</span>}
+        </dd>
         <dt>건물 효과</dt>
         <dd>{b.passiveDesc}</dd>
+        <dt>생산</dt>
+        <dd>
+          {product.name} ({made.minutes >= 60 ? `${made.minutes / 60}시간` : `${made.minutes}분`}마다 1개) · {product.desc}
+        </dd>
         {synergy.raceBonusPct > 0 && (
           <>
             <dt>다종족 상권</dt>
@@ -64,6 +94,19 @@ export const BuildingSheet: React.FC<SheetProps & { id: BuildingId; stats: Deriv
 
       {own.level > 0 && (
         <>
+          <button className="btn-outline wide-btn" disabled={ready < 1} onClick={() => actions.harvest([id])}>
+            <GameIcon name={product.icon} size={24} /> {ready > 0 ? `${product.name} ${ready}개 수확` : `${product.name} 만드는 중`}
+          </button>
+          <h4>임대 정책</h4>
+          <div className="lease-row">
+            {(Object.keys(LEASES) as LeaseId[]).map((key) => (
+              <button key={key} className="btn-outline" aria-pressed={lease === key} onClick={() => lease !== key && actions.setLease(id, key)}>
+                {LEASES[key].name}
+                <small>월세 {Math.round(LEASES[key].rent * 100)}%</small>
+                <small>효과 {Math.round(LEASES[key].passive * 100)}%</small>
+              </button>
+            ))}
+          </div>
           <div className="row-between" style={{ marginTop: 14, marginBottom: 7 }}>
             <h4 style={{ margin: 0 }}>일하는 길드원 ({own.assignedNpcIds.length}/{slots})</h4>
             <button
@@ -124,6 +167,7 @@ export const NpcSheet: React.FC<SheetProps & { id: string }> = ({ id, state, act
   const maxLevel = getNpcMaxLevel(n);
   const maxed = own.recruited && own.level >= maxLevel;
   const inParty = state.party.includes(id);
+  const away = isAway(state, id);
   const site = state.buildings[n.preferredBuilding];
   const canSend =
     work !== favourite && site.assignedNpcIds.length < getBuildingUnlockedSlots(n.preferredBuilding, site.level) && site.level > 0;
@@ -154,7 +198,7 @@ export const NpcSheet: React.FC<SheetProps & { id: string }> = ({ id, state, act
         {own.recruited && (
           <>
             <dt>근무지</dt>
-            <dd>{work?.name ?? '없음 (효과 50%)'}</dd>
+            <dd>{work?.name ?? (away ? '라이벌 상권에 파견 중' : '없음 (효과 50%)')}</dd>
           </>
         )}
       </dl>
@@ -167,7 +211,7 @@ export const NpcSheet: React.FC<SheetProps & { id: string }> = ({ id, state, act
           <UserPlus size={15} /> 영입 · {formatNum(n.recruitCost)} G
         </button>
       )}
-      {own.recruited && (
+      {own.recruited && !away && (
         <div className="btn-group">
           {canSend && (
             <button className="btn-outline" onClick={() => actions.assignNpc(id, n.preferredBuilding)}>

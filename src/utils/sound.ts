@@ -165,6 +165,10 @@ class SoundManager {
     [880, 1175, 1760].forEach((n, i) => this.playTone(n, n * 1.05, 0.16, 'triangle', 0.07, i * 0.06));
   }
 
+  /** Two falling horn notes: raiders or a special boss are here. */
+  bossWarning() {
+    [392, 294, 392, 294].forEach((n, i) => this.playTone(n, n * 0.94, 0.24, 'sawtooth', 0.06, i * 0.17));
+  }
   bossVictory() {
     const notes = [523, 659, 784, 1046];
     notes.forEach((n, i) => {

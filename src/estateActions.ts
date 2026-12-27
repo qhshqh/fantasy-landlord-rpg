@@ -1,0 +1,130 @@
+import type { MutableRefObject } from 'react';
+import { BUILDINGS } from './data/gameData';
+import {
+  CONSUMABLES,
+  DISPATCH_MAX,
+  ELIXIR_SEC,
+  FOOD_SEC,
+  LEASES,
+  PIECES_PER_CONTRACT,
+  RIVAL_LORDS,
+  STONE_LEVELS,
+  TICKET_SEC,
+} from './data/estateData';
+import type { BuildingId, ConsumableId, DerivedStats, EquipSlot, LeaseId, SaveState } from './types/game';
+import type { BoxPrize, DispatchReport } from './utils/estate';
+import { claimDispatch, harvest, openBox, sendDispatch, settleBox, specialBoss, spend } from './utils/estate';
+import { formatNum } from './utils/format';
+import type { Enemy } from './utils/rpg';
+import { addGold, itemName, stageProgress } from './utils/rpg';
+import { sfx } from './utils/sound';
+
+interface EstateContext {
+  stateRef: MutableRefObject<SaveState>;
+  statsRef: MutableRefObject<DerivedStats>;
+  update: (fn: (s: SaveState) => SaveState) => void;
+  pushLog: (text: string) => void;
+  addBuff: (kind: 'food' | 'elixir', seconds: number) => void;
+  beginFight: (foe: Enemy) => void;
+  setPrize: (prize: BoxPrize | null) => void;
+}
+
+/** What the player can do with boxes, raids, leases, building resources and dispatches. */
+export function estateActions({ stateRef, statsRef, update, pushLog, addBuff, beginFight, setPrize }: EstateContext) {
+  const buildingName = (id: BuildingId) => BUILDINGS.find((b) => b.id === id)!.name;
+  /** Uses up some of a resource and applies its effect; false when there is not enough. */
+  const consume = (item: ConsumableId, n: number, fn: (s: SaveState) => SaveState = (s) => s): boolean => {
+    if (stateRef.current.consumables[item] < n) return false;
+    update((s) => fn(spend(s, item, n)));
+    sfx.upgrade();
+    return true;
+  };
+
+  return {
+    openBox() {
+      const { state, prize } = openBox(stateRef.current);
+      if (!prize) return;
+      update(() => state);
+      setPrize(prize);
+      if (prize.kind === 'item' && (prize.item.rarity === 'epic' || prize.item.rarity === 'legendary')) sfx.reveal(prize.item.rarity);
+      else sfx.coin();
+    },
+    settleBox(choice: 'equip' | 'sell' | 'keep') {
+      const { boxItem, heroClass } = stateRef.current;
+      if (!boxItem) return;
+      update((s) => settleBox(s, choice));
+      setPrize(null);
+      if (choice === 'sell') return sfx.coin();
+      sfx.upgrade();
+      pushLog(`📦 [${itemName(boxItem, heroClass)}]을(를) ${choice === 'equip' ? '착용했습니다.' : '가방에 넣었습니다.'}`);
+    },
+    toggleAutoBox() {
+      if (!stateRef.current.shop.monthlyPass) {
+        pushLog('🔒 연속 자동 개봉은 [건물주 편의 정액권]이 있으면 쓸 수 있습니다.');
+        return;
+      }
+      update((s) => ({ ...s, autoBox: !s.autoBox }));
+    },
+
+    startRaidBattle() {
+      const { raid } = stateRef.current;
+      if (!raid) return;
+      const foe = specialBoss('raid', raid.bossPower);
+      beginFight(foe);
+      pushLog(`⚔️ [${buildingName(raid.buildingId)}] 탈환 전투 시작! [${foe.name}]을(를) 쓰러뜨리세요!`);
+    },
+    /** The key is only used up once the boss falls. */
+    startGateBattle() {
+      const s = stateRef.current;
+      if (s.consumables.gateKey < 1) return;
+      const foe = specialBoss('gate', stageProgress(s));
+      beginFight(foe);
+      pushLog(`🗝️ 균열이 열렸습니다! [${foe.name}]이(가) 나타났습니다!`);
+    },
+
+    setLease(id: BuildingId, lease: LeaseId) {
+      update((s) => ({ ...s, buildings: { ...s.buildings, [id]: { ...s.buildings[id], lease } } }));
+      sfx.upgrade();
+      pushLog(`📑 [${buildingName(id)}] 임대 정책: ${LEASES[lease].name} (${LEASES[lease].desc})`);
+    },
+
+    harvest(ids: BuildingId[]) {
+      const { state, gains } = harvest(stateRef.current, ids, Date.now());
+      const found = Object.entries(gains) as [ConsumableId | 'gems', number][];
+      if (found.length === 0) return;
+      update(() => state);
+      sfx.coin();
+      pushLog(`🧺 수확! ${found.map(([item, n]) => `${item === 'gems' ? '보석' : CONSUMABLES[item].name} +${n}`).join(' · ')}`);
+    },
+    useFood() {
+      if (consume('food', 1)) addBuff('food', FOOD_SEC);
+    },
+    useElixir() {
+      if (consume('elixir', 1)) addBuff('elixir', ELIXIR_SEC);
+    },
+    useTicket() {
+      const gold = Math.floor(statsRef.current.totalRentPerSec * TICKET_SEC);
+      if (consume('goldTicket', 1, (s) => addGold(s, gold))) pushLog(`🎫 황금 티켓! 월세 10분치 +${formatNum(gold)}G`);
+    },
+    forgeWithStone(slot: EquipSlot, stone: keyof typeof STONE_LEVELS) {
+      consume(stone, 1, (s) => ({ ...s, equipment: { ...s.equipment, [slot]: s.equipment[slot] + STONE_LEVELS[stone] } }));
+    },
+    takeContractPieces: () => consume('contract', PIECES_PER_CONTRACT),
+
+    sendDispatch(rivalId: string, npcIds: string[]) {
+      const before = stateRef.current;
+      update((s) => sendDispatch(s, rivalId, npcIds, Date.now()));
+      if (stateRef.current === before) return;
+      sfx.upgrade();
+      pushLog(`🚩 길드원 ${Math.min(DISPATCH_MAX, npcIds.length)}명이 [${RIVAL_LORDS.find((r) => r.id === rivalId)!.name}]의 상권으로 떠났습니다. 2시간 뒤 돌아옵니다.`);
+    },
+    claimDispatch(): DispatchReport | null {
+      const done = claimDispatch(stateRef.current, Date.now());
+      if (!done) return null;
+      update(() => done.state);
+      if (done.report.won) sfx.bossVictory();
+      else sfx.coin();
+      return done.report;
+    },
+  };
+}

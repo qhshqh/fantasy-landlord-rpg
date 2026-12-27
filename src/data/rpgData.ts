@@ -280,7 +280,7 @@ export const ACHIEVEMENTS: { id: Goal; name: string; unit: string; tiers: number
   { id: 'goldEarned', name: '황금의 손', unit: 'G 누적 획득', tiers: [1e4, 1e6, 1e8, 1e10, 1e12] },
   { id: 'items', name: '전리품 수집가', unit: '개 획득', tiers: [10, 50, 250, 1000] },
   { id: 'buildingLevels', name: '부동산 재벌', unit: '건물 레벨 합계', tiers: [10, 40, 80, 150] },
-  { id: 'recruited', name: '만인의 건물주', unit: '명 영입', tiers: [3, 6, 9, 12] },
+  { id: 'recruited', name: '만인의 건물주', unit: '명 영입', tiers: [3, 6, 9, 12, 24, 42] },
   { id: 'forgeLevels', name: '전설의 대장장이', unit: '장비 강화 합계', tiers: [10, 50, 120, 250] },
   { id: 'skills', name: '전장의 지배자', unit: '스킬 사용', tiers: [100, 1000, 5000] },
 ];

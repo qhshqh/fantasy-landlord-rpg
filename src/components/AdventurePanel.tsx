@@ -7,8 +7,10 @@ import type { SaveState } from '../types/game';
 import type { GameActions } from '../useGame';
 import { formatNum } from '../utils/format';
 import { isZoneUnlocked, lastStage } from '../utils/rpg';
+import { GATE_BOXES, GATE_GEMS } from '../data/estateData';
+import { GameIcon } from './GameIcon';
 
-export const AdventurePanel: React.FC<{ state: SaveState; actions: GameActions }> = ({ state, actions }) => {
+export const AdventurePanel: React.FC<{ state: SaveState; actions: GameActions; onFight: () => void }> = ({ state, actions, onFight }) => {
   return (
     <>
       <div className="card">
@@ -18,6 +20,27 @@ export const AdventurePanel: React.FC<{ state: SaveState; actions: GameActions }
         <div className="muted-sm">
           {ZONES.length}구역 보스까지 이기면 {difficultyName(state.difficulty + 1)} 1구역으로 이어집니다.
         </div>
+      </div>
+
+      <div className="card row-between">
+        <GameIcon name="item-key" size={54} />
+        <div className="grow">
+          <b className="gold-text">균열 보스 던전</b>
+          <div className="muted-sm">
+            영웅 이상 장비 · 보석 {GATE_GEMS} · 전리품 상자 {GATE_BOXES}개. 열쇠는 이겼을 때만 사라집니다. (스카이 하버의 하역장·아레나에서 생산)
+          </div>
+        </div>
+        <button
+          className="btn-gold"
+          disabled={state.consumables.gateKey < 1}
+          onClick={() => {
+            actions.startGateBattle();
+            onFight();
+          }}
+        >
+          입장
+          <small>열쇠 {state.consumables.gateKey}</small>
+        </button>
       </div>
 
       {ZONES.map((z) => {

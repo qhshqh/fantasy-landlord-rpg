@@ -2,6 +2,7 @@ import React, { useState, type CSSProperties } from 'react';
 import { GameIcon } from './GameIcon';
 import { RARITY_META } from '../data/gameData';
 import { RELIC_DRAW10_GEMS, RELIC_DRAW_GEMS, RELIC_RARITY_WEIGHTS, RELIC_KINDS, RELICS } from '../data/rpgData';
+import { SHARDS_PER_DRAW } from '../data/estateData';
 import type { Rarity, RelicId, RelicPullResult, SaveState } from '../types/game';
 import type { GameActions } from '../useGame';
 import { RelicSummon } from './RelicSummon';
@@ -13,7 +14,7 @@ const drawCost = (count: 1 | 10) => (count === 10 ? RELIC_DRAW10_GEMS : RELIC_DR
 export const RelicPanel: React.FC<{ state: SaveState; actions: GameActions }> = ({ state, actions }) => {
   const [filter, setFilter] = useState<Rarity | 'all'>('all');
   const [kind, setKind] = useState<string | null>(null);
-  const [pull, setPull] = useState<{ results: RelicPullResult[]; count: 1 | 10; turn: number } | null>(null);
+  const [pull, setPull] = useState<{ results: RelicPullResult[]; count: 1 | 10; shards: boolean; turn: number } | null>(null);
 
   const ownedCount = RELIC_IDS.filter((id) => (state.relics[id] ?? 0) > 0).length;
   const totalLevels = RELIC_IDS.reduce((sum, id) => sum + (state.relics[id] ?? 0), 0);
@@ -21,9 +22,10 @@ export const RelicPanel: React.FC<{ state: SaveState; actions: GameActions }> = 
     (id) => !kind || RELIC_KINDS.find((k) => k.name === kind)!.stats.some((stat) => RELICS[id].bonus[stat]) || (kind === '공격' && id === 'hourglass')
   );
 
-  const handleDraw = (count: 1 | 10) => {
-    const res = actions.drawRelics(count);
-    if (res.length > 0) setPull({ results: res, count, turn: (pull?.turn ?? 0) + 1 });
+  const canDraw = (count: 1 | 10, shards: boolean) => (shards ? state.consumables.relicShard >= SHARDS_PER_DRAW : state.gems >= drawCost(count));
+  const handleDraw = (count: 1 | 10, shards = false) => {
+    const res = actions.drawRelics(count, shards);
+    if (res.length > 0) setPull({ results: res, count, shards, turn: (pull?.turn ?? 0) + 1 });
   };
 
   return (
@@ -54,6 +56,14 @@ export const RelicPanel: React.FC<{ state: SaveState; actions: GameActions }> = 
               <GameIcon name="ui-gem" size={16} /> {RELIC_DRAW10_GEMS}
             </small>
           </button>
+          {state.consumables.relicShard > 0 && (
+            <button className="btn-outline" disabled={!canDraw(1, true)} onClick={() => handleDraw(1, true)}>
+              파편으로 무료 소환
+              <small>
+                <GameIcon name="item-shard" size={16} /> {state.consumables.relicShard} / {SHARDS_PER_DRAW}
+              </small>
+            </button>
+          )}
         </div>
       </div>
 
@@ -61,7 +71,7 @@ export const RelicPanel: React.FC<{ state: SaveState; actions: GameActions }> = 
         <RelicSummon
           key={pull.turn}
           results={pull.results}
-          again={state.gems >= drawCost(pull.count) ? { label: `${pull.count}회 더 소환`, onClick: () => handleDraw(pull.count) } : null}
+          again={canDraw(pull.count, pull.shards) ? { label: `${pull.count}회 더 소환`, onClick: () => handleDraw(pull.count, pull.shards) } : null}
           onClose={() => setPull(null)}
         />
       )}

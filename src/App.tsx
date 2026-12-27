@@ -20,6 +20,7 @@ import { art, skillIcon } from './data/townData';
 import { formatNum, getBuildingCost } from './utils/format';
 import { claimableCount, classTier, goalValue, isContentUnlocked, isUpgrade, KILLS_PER_STAGE, knownSkill, lastStage, nextStage, xpNeeded } from './utils/rpg';
 import { useGame } from './useGame';
+import { BoxButton, BoxPrizeCard, PotionButtons } from './components/GateBox';
 import { AdventurePanel } from './components/AdventurePanel';
 import { BattleCanvas } from './components/BattleCanvas';
 import { GearPanel } from './components/GearPanel';
@@ -48,7 +49,7 @@ type TabId = (typeof TABS)[number]['id'];
 const percent = (value: number, max: number) => `${Math.max(0, Math.min(100, (value / Math.max(1, max)) * 100))}%`;
 
 export function App() {
-  const { state, stats, hud, cooldowns, buffTimers, logs, activeEvent, loot, offline, snapshotRef, actions } = useGame();
+  const { state, stats, hud, cooldowns, buffTimers, logs, activeEvent, loot, offline, prize, slot, snapshotRef, actions } = useGame();
   const [activeTab, setActiveTab] = useState<TabId>('quests');
   const [view, setView] = useState<'battle' | 'town'>('battle');
   // Phones only: the menu slides up over the game and events wait behind a small icon.
@@ -56,6 +57,11 @@ export function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [eventOpen, setEventOpen] = useState(false);
   const [rankingOpen, setRankingOpen] = useState(false);
+  /** Special bosses are met in the battle view, whatever is open. */
+  const watchFight = () => {
+    setView('battle');
+    setMenuOpen(false);
+  };
   const openTab = (id: TabId) => {
     setMenuOpen(id !== activeTab || !menuOpen);
     setActiveTab(id);
@@ -145,6 +151,7 @@ export function App() {
         <div className="header-actions">
           <button className="icon-btn" onClick={() => setRankingOpen(true)} aria-label="건물주 랭킹">
             <Trophy size={16} color="#facc15" /> <span className="wide-only">랭킹</span>
+            {state.dispatch && state.dispatch.endsAt <= Date.now() && <span className="tab-dot">!</span>}
           </button>
           <button className="icon-btn" onClick={() => actions.toggle('muted')} aria-label={state.muted ? '효과음 켜기' : '효과음 끄기'}>
             {state.muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
@@ -161,10 +168,10 @@ export function App() {
               </button>
               <button className={view === 'town' ? 'active' : ''} aria-pressed={view === 'town'} onClick={() => setView('town')}>
                 <Building2 size={17} /> 내 타운
-                {view === 'battle' && canBuild && <span className="tab-dot">▲</span>}
+                {state.raid ? <span className="tab-dot raid-dot">습격!</span> : view === 'battle' && canBuild && <span className="tab-dot">▲</span>}
               </button>
             </div>
-            {view === 'town' && <TownMap state={state} stats={stats} actions={actions} />}
+            {view === 'town' && <TownMap state={state} stats={stats} actions={actions} slot={slot} onFight={watchFight} />}
             {view === 'battle' && (
               <div className="canvas-wrap">
                 <BattleCanvas snapshotRef={snapshotRef} />
@@ -174,27 +181,42 @@ export function App() {
                       {difficultyName(state.difficulty)} {zone.id + 1}구역 · {zone.name}
                     </div>
                     <div className="zone-sub">
-                      {hud.enemyIsBoss
+                      {hud.special
+                        ? hud.special === 'raid' ? '건물 탈환 전투!' : '균열 보스전!'
+                        : hud.enemyIsBoss
                         ? '구역 보스전!'
                         : `스테이지 ${state.stageInZone} / ${lastStage(state.difficulty)} · ${nextStage(state) === state.stageInZone ? '반복 사냥 중' : `처치 ${hud.stageKills} / ${KILLS_PER_STAGE}`}`}
                     </div>
                   </div>
-                  {state.bossFailed && (
-                    <button className="boss-btn" onClick={actions.retryBoss}>
-                      <Swords size={15} /> 보스 재도전
-                    </button>
+                  {!hud.special && (
+                    <div className="boss-buttons">
+                      {state.bossFailed && (
+                        <button className="boss-btn" onClick={actions.retryBoss}>
+                          <Swords size={15} /> 보스 재도전
+                        </button>
+                      )}
+                      {state.raid && (
+                        <button className="boss-btn" onClick={actions.startRaidBattle}>
+                          <Swords size={15} /> 습격! 건물 탈환
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
                 {/* A fresh key replays the entrance for every new zone, difficulty and boss */}
-                <div key={`${state.difficulty}-${zone.id}-${hud.enemyIsBoss}`} className={`zone-intro ${hud.enemyIsBoss ? 'boss' : ''}`} aria-hidden="true">
-                  <small>{hud.enemyIsBoss ? '구역 보스 등장' : `${difficultyName(state.difficulty)} · ${zone.id + 1}구역`}</small>
+                <div key={`${state.difficulty}-${zone.id}-${hud.enemyIsBoss}-${hud.special}`} className={`zone-intro ${hud.enemyIsBoss ? 'boss' : ''}`} aria-hidden="true">
+                  <small>{hud.special ? (hud.special === 'raid' ? '습격대장 등장' : '균열 보스 등장') : hud.enemyIsBoss ? '구역 보스 등장' : `${difficultyName(state.difficulty)} · ${zone.id + 1}구역`}</small>
                   <b>{hud.enemyIsBoss ? hud.enemyName : zone.name}</b>
                 </div>
                 <div className="buff-overlay">
                   {buffTimers.goldRush > 0 && <span className="badge badge-gold">수익 2배 {Math.ceil(buffTimers.goldRush)}초</span>}
                   {buffTimers.blessing > 0 && <span className="badge badge-match">각성 {Math.ceil(buffTimers.blessing)}초</span>}
+                  {buffTimers.elixir > 0 && <span className="badge badge-synergy">보스 피해 +50% {Math.ceil(buffTimers.elixir)}초</span>}
+                  {buffTimers.food > 0 && <span className="badge badge-match">회복 2배 {Math.ceil(buffTimers.food)}초</span>}
                   {buffTimers.frenzy > 0 && <span className="badge badge-synergy">광폭화 {Math.ceil(buffTimers.frenzy)}초</span>}
                 </div>
+                <PotionButtons state={state} actions={actions} />
+                <BoxPrizeCard state={state} prize={prize} actions={actions} />
               </div>
             )}
 
@@ -292,6 +314,7 @@ export function App() {
                         {!state.shop.monthlyPass ? '(정액권)' : state.autoSkill ? '켜짐' : '꺼짐'}
                       </span>
                     </button>
+                    <BoxButton state={state} actions={actions} />
                     <button className={`auto-toggle ${state.autoAdvance ? 'active' : ''}`} aria-pressed={state.autoAdvance} onClick={() => actions.toggle('autoAdvance')}>
                       <Compass size={15} /> 자동 진행 <span className="wide-only">{state.autoAdvance ? '켜짐' : '꺼짐'}</span>
                     </button>
@@ -362,7 +385,7 @@ export function App() {
                   onAssignNpc={actions.assignNpc}
                 />
               )}
-              {activeTab === 'adventure' && <AdventurePanel state={state} actions={actions} />}
+              {activeTab === 'adventure' && <AdventurePanel state={state} actions={actions} onFight={watchFight} />}
               {activeTab === 'relics' && <RelicPanel state={state} actions={actions} />}
               {activeTab === 'shop' && <ShopPanel state={state} stats={stats} actions={actions} />}
             </div>
@@ -435,7 +458,7 @@ export function App() {
         <RankingModal
           state={state}
           stats={stats}
-          onSetNickname={actions.setNickname}
+          actions={actions}
           onClose={() => setRankingOpen(false)}
         />
       )}
@@ -448,6 +471,7 @@ export function App() {
               {Math.floor(offline.seconds / 3600) > 0 && `${Math.floor(offline.seconds / 3600)}시간 `}
               {Math.floor((offline.seconds % 3600) / 60)}분 동안 {zone.id + 1}구역 스테이지 {Math.min(lastStage(state.difficulty), state.stageInZone)}에서 계속 사냥했습니다. (최대 8시간)
             </p>
+            {state.raid && <p className="raid-note">⚔️ 그사이 [{BUILDINGS.find((b) => b.id === state.raid!.buildingId)!.name}]이(가) 습격당했습니다! 타운에서 탈환하면 큰 보상을 받습니다.</p>}
             <div className="offline-gains">
               <b style={{ color: '#fde047' }}>+{formatNum(offline.gold)} G</b>
               <b style={{ color: '#a5b4fc' }}>+{formatNum(offline.xp)} 경험치</b>

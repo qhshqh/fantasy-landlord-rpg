@@ -1,4 +1,5 @@
 import { BUILDINGS, EQUIPMENT_META, NPCS, RANKS } from '../data/gameData';
+import { ELIXIR_BOSS_MULT, LEASES, RAID_RENT_MULT, TREND_RENT_MULT, type TrendDef } from '../data/estateData';
 import {
   CLASS_TIER_MULT,
   CLASSES,
@@ -81,7 +82,7 @@ export const npcBonusText = (npc: NpcDef, level: number): string =>
 
 export function computeDerivedStats(
   state: SaveState,
-  buffs: { blessing: boolean; goldRush: boolean; frenzy: boolean }
+  buffs: { blessing: boolean; goldRush: boolean; frenzy: boolean; elixir?: boolean; food?: boolean; trend?: TrendDef }
 ): DerivedStats {
   const forge = state.equipment;
   const codexSteps = Object.values(state.codex).reduce(
@@ -137,7 +138,8 @@ export function computeDerivedStats(
 
   // Building passives
   for (const b of BUILDINGS) {
-    const lv = state.buildings[b.id]?.level ?? 0;
+    // A lease policy scales the whole passive, so it can stand in for the level
+    const lv = (state.buildings[b.id]?.level ?? 0) * LEASES[state.buildings[b.id]?.lease ?? 'stable'].passive;
     if (lv <= 0) continue;
     const { atk = 0, hp = 0, allStatPct: all = 0, ...rest } = b.passivePerLevel;
     flatAtk += atk * lv;
@@ -196,7 +198,9 @@ export function computeDerivedStats(
       const localMult = 1 + (buildingRentBonusPct[b.id] + raceBonusPct) / 100;
       const globalMult = 1 + pct.globalRentPct / 100;
       const rushMult = buffs.goldRush ? 2 : 1;
-      const rent = base * localMult * globalMult * rushMult;
+      const trendMult = buffs.trend?.buildings.includes(b.id) ? TREND_RENT_MULT : 1;
+      const raidMult = state.raid?.buildingId === b.id ? RAID_RENT_MULT : 1;
+      const rent = base * localMult * globalMult * rushMult * trendMult * raidMult * LEASES[bState.lease ?? 'stable'].rent;
       buildingRents[b.id] = rent;
       totalRentPerSec += rent;
     }
@@ -231,13 +235,13 @@ export function computeDerivedStats(
   return {
     maxHp,
     atk,
-    hpRegen: pct.hpRegen,
+    hpRegen: pct.hpRegen * (buffs.food ? 2 : 1),
     critRate: finalCritRate,
     critDmg: pct.critDmg,
     atkSpeed,
     skillDmgMult: 1 + pct.skillDmgPct / 100,
     goldGainMult,
-    bossDmgMult: 1 + pct.bossDmgPct / 100,
+    bossDmgMult: (1 + pct.bossDmgPct / 100) * (buffs.elixir ? ELIXIR_BOSS_MULT : 1),
     totalRentPerSec,
     buildingRents,
     buildingSynergies,

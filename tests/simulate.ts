@@ -2,8 +2,11 @@ import { BUILDINGS, createInitialState, EQUIPMENT_META, NPCS, ZONES } from '../s
 import { RELIC_DRAW_GEMS, RELICS, rollRelic } from '../src/data/rpgData';
 import type { EquipSlot, HeroStat, RelicId, SaveState } from '../src/types/game';
 import { computeDerivedStats, getBuildingCost, getBuildingUnlockedSlots, getEquipCost, getNpcMaxLevel, getNpcUpgradeCost } from '../src/utils/format';
+import { autoChoice, boxesFrom, harvest, openBox, settleBox, startRaid, winRaid } from '../src/utils/estate';
 import * as rpg from '../src/utils/rpg';
 
+const RAID_EVERY_SEC = 750;
+const CHORES_EVERY_SEC = 1800;
 const NO_BUFFS = { blessing: false, goldRush: false, frenzy: false };
 
 export function seededRng(seed: number) {
@@ -80,6 +83,8 @@ export function simulate(maxMinutes: number, targetWorld: number, seed = 7): { m
   let stage = 1;
   let kills = 0;
   let farm = 0;
+  let nextRaid = RAID_EVERY_SEC;
+  let nextChores = CHORES_EVERY_SEC;
   const milestones: Milestone[] = [];
   while (t < maxMinutes * 60 && milestones.length < targetWorld) {
     s = spend(s);
@@ -110,6 +115,25 @@ export function simulate(maxMinutes: number, targetWorld: number, seed = 7): { m
       s = rpg.addItem(s, rpg.rollItem(rpg.worldPower(s.difficulty, s.currentZone), source, rng)).state;
       s = rpg.equipBest(s);
       if (s.inventory.length > 30) s = rpg.sellItems(s, s.inventory.map((i) => i.id));
+    }
+    s = { ...s, gateBoxes: s.gateBoxes + boxesFrom(foe, rng) };
+    while (s.gateBoxes > 0) {
+      s = openBox(s, rng).state;
+      if (s.boxItem) s = settleBox(s, autoChoice(s, s.boxItem));
+    }
+    if (t >= nextRaid) {
+      nextRaid = t + RAID_EVERY_SEC;
+      s = startRaid({ ...s, stageInZone: stage }, 0, rng);
+      s = winRaid(s, 60_000, rng)?.state ?? s;
+    }
+    if (t >= nextChores) {
+      nextChores = t + CHORES_EVERY_SEC;
+      s = harvest(s, BUILDINGS.map((b) => b.id), t * 1000).state;
+      // Free forging goes to the piece that would cost the most
+      const slots = Object.keys(EQUIPMENT_META) as EquipSlot[];
+      const dearest = slots.reduce((a, b) => (getEquipCost(b, s.equipment[b]) > getEquipCost(a, s.equipment[a]) ? b : a));
+      const free = s.consumables.forgeStone + s.consumables.highStone * 3;
+      s = { ...s, equipment: { ...s.equipment, [dearest]: s.equipment[dearest] + free }, consumables: { ...s.consumables, forgeStone: 0, highStone: 0 } };
     }
     s = rpg.claimQuest(s, rng).state;
     if (foe.isBoss) {

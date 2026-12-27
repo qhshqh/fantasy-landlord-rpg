@@ -8,6 +8,8 @@ import {
   SKILLS,
   ZONES,
 } from './data/gameData';
+import { AUTO_BOX_SEC, RAID_AWAY_SEC, RAID_GAP_RANDOM_SEC, RAID_GAP_SEC, RARITY_POWER, SHARDS_PER_DRAW } from './data/estateData';
+import { estateActions } from './estateActions';
 import {
   BOUNTY_GEMS,
   CHEST_GEMS,
@@ -42,6 +44,8 @@ import type {
   SaveState,
   SkillId,
 } from './types/game';
+import type { BoxPrize, FightReward } from './utils/estate';
+import { autoChoice, boxesFrom, isAway, openBox, settleBox, spend, startRaid, trendOf, trendSlot, winGate, winRaid } from './utils/estate';
 import {
   computeDerivedStats,
   bulkCost,
@@ -110,7 +114,7 @@ const EVENT_FIRST_SEC = 300;
 const EVENT_GAP_SEC = 480; // visitors come every 8-12 minutes
 const EVENT_GAP_RANDOM_SEC = 240;
 
-type Timers = { blessing: number; goldRush: number; frenzy: number };
+type Timers = { blessing: number; goldRush: number; frenzy: number; elixir: number; food: number };
 type Cooldowns = Record<SkillId, number>;
 
 const zeroCooldowns = (): Cooldowns => ({
@@ -121,13 +125,17 @@ const zeroCooldowns = (): Cooldowns => ({
   class_ultimate: 0,
 });
 
+/** Raiders use a longer absence: coming back after half an hour always finds a building taken. */
+const raidWhileAway = (s: SaveState, seconds: number): SaveState => (seconds >= RAID_AWAY_SEC ? startRaid(s, Date.now()) : s);
+const nextRaidSec = () => RAID_GAP_SEC + Math.random() * RAID_GAP_RANDOM_SEC;
+
 function loadGame(): { state: SaveState; offline: OfflineReward | null } {
   const raw = localStorage.getItem(SAVE_KEY);
   if (!raw) return { state: migrateSave(createInitialState()), offline: null };
   try {
     const state = migrateSave(JSON.parse(raw) as Partial<SaveState>);
     const offline = offlineReward(state, computeDerivedStats(state, NO_BUFFS), Date.now());
-    return { state: offline ? gainXp(addGold(state, offline.gold), offline.xp) : state, offline };
+    return { state: offline ? raidWhileAway(gainXp(addGold(state, offline.gold), offline.xp), offline.seconds) : state, offline };
   } catch (err) {
     // Autosave is about to overwrite this slot, so keep the unreadable save for recovery.
     console.error('저장 데이터를 읽지 못했습니다. 백업해 두고 새로 시작합니다.', err);
@@ -141,19 +149,24 @@ export function useGame() {
   const [state, setState] = useState<SaveState>(initial.state);
   const [offline, setOffline] = useState<OfflineReward | null>(initial.offline);
   const [cooldowns, setCooldowns] = useState<Cooldowns>(zeroCooldowns);
-  const [buffTimers, setBuffTimers] = useState<Timers>({ blessing: 0, goldRush: 0, frenzy: 0 });
+  const [buffTimers, setBuffTimers] = useState<Timers>({ blessing: 0, goldRush: 0, frenzy: 0, elixir: 0, food: 0 });
   const [logs, setLogs] = useState([{ id: 0, text: '여정을 시작합니다! 퀘스트 탭을 보면 다음 할 일을 알 수 있어요.' }]);
   const [activeEvent, setActiveEvent] = useState<FantasyEventDef | null>(null);
   const [loot, setLoot] = useState<Item | null>(null);
+  const [prize, setPrize] = useState<BoxPrize | null>(() => (initial.state.boxItem ? { kind: 'item', item: initial.state.boxItem } : null));
+  const [slot, setSlot] = useState(() => trendSlot(Date.now()));
+  const trend = trendOf(slot);
 
   const pushLog = useCallback((text: string) => setLogs((prev) => [{ id: prev[0].id + 1, text }, ...prev].slice(0, 30)), []);
 
   const blessingOn = buffTimers.blessing > 0;
   const goldRushOn = buffTimers.goldRush > 0;
   const frenzyOn = buffTimers.frenzy > 0;
+  const elixirOn = buffTimers.elixir > 0;
+  const foodOn = buffTimers.food > 0;
   const stats = useMemo(
-    () => computeDerivedStats(state, { blessing: blessingOn, goldRush: goldRushOn, frenzy: frenzyOn }),
-    [state, blessingOn, goldRushOn, frenzyOn]
+    () => computeDerivedStats(state, { blessing: blessingOn, goldRush: goldRushOn, frenzy: frenzyOn, elixir: elixirOn, food: foodOn, trend }),
+    [state, blessingOn, goldRushOn, frenzyOn, elixirOn, foodOn, trend]
   );
 
   // The refs are the live game; React state is the copy the UI shows.
@@ -175,6 +188,7 @@ export function useGame() {
     enemyName: firstEnemy.name,
     enemyIsBoss: firstEnemy.isBoss,
     enemyIsElite: firstEnemy.elite !== null,
+    special: firstEnemy.special,
     enemyWeak: firstEnemy.def.weak,
     enemyKey: firstEnemy.def.name,
     charging: false,
@@ -228,6 +242,8 @@ export function useGame() {
     enemyTimer: 0,
     allyTimer: 0,
     eventTimer: EVENT_FIRST_SEC,
+    raidTimer: RAID_GAP_SEC,
+    boxTimer: 0,
     stageKills: 0,
     phoenixCd: 0,
     pendingHits: [] as { delay: number; damage: number }[],
@@ -318,6 +334,30 @@ export function useGame() {
     [pushLog, spawnVfx, update]
   );
 
+  const beginFight = useCallback((foe: Enemy) => {
+    battle.current.pendingHits = [];
+    battle.current.enemyTimer = 0;
+    enemyRef.current = foe;
+    snapshotRef.current.enemySpawnAnim = 1;
+    snapshotRef.current.heroHp = statsRef.current.maxHp;
+    sfx.bossWarning();
+  }, []);
+
+  /** Pays for a boss fought outside the stages; the hunt goes on where it was. */
+  const winSpecial = useCallback(
+    (won: { state: SaveState; reward: FightReward } | null, title: string) => {
+      if (won) {
+        const { gold, gems, boxes, item } = won.reward;
+        update(() => won.state);
+        setLoot(item);
+        const parts = [gold > 0 && `+${formatNum(gold)}G`, `보석 +${gems}`, boxes > 0 && `전리품 상자 +${boxes}`, itemName(item, won.state.heroClass)];
+        pushLog(`🏆 ${title} ${parts.filter(Boolean).join(' · ')}`);
+      }
+      spawnEnemy();
+    },
+    [pushLog, spawnEnemy, update]
+  );
+
   const onEnemyDefeated = useCallback(() => {
     const s = stateRef.current;
     const st = statsRef.current;
@@ -326,11 +366,13 @@ export function useGame() {
     const midas = st.powers.includes('midas') && Math.random() < 0.1;
     const gold = Math.max(1, Math.floor(foe.gold * st.goldGainMult * (midas ? 5 : 1)));
     const xp = foe.xp * st.xpMult;
-    const firstBossKill = foe.isBoss && !s.bossesDefeated.includes(s.currentZone);
-    const gems = foe.isBoss ? (firstBossKill ? BOSS_FIRST_GEMS : 1) : foe.elite && Math.random() < ELITE_GEM_CHANCE ? 1 : 0;
+    const firstBossKill = foe.isBoss && !foe.special && !s.bossesDefeated.includes(s.currentZone);
+    const boxes = foe.special ? 0 : boxesFrom(foe);
+    const gems = foe.special ? 0 : foe.isBoss ? (firstBossKill ? BOSS_FIRST_GEMS : 1) : foe.elite && Math.random() < ELITE_GEM_CHANCE ? 1 : 0;
 
     spawnText(468, 195, `${midas ? '미다스! ' : ''}+${formatNum(gold)}G`, '#facc15', midas ? 22 : 18);
     if (gems > 0) spawnText(490, 170, `보석 +${gems}`, '#67e8f9', 17);
+    if (boxes > 0) spawnText(440, 150, `전리품 상자 +${boxes}`, '#7dd3fc', 16);
     spawnVfx('coin', 468, 225, '#facc15', 0.6);
     spawnVfx('death', ENEMY_X, 245, foe.def.color, foe.isBoss ? 1 : 0.55);
 
@@ -339,6 +381,7 @@ export function useGame() {
         {
           ...addGold(cur, gold),
           gems: cur.gems + gems,
+          gateBoxes: cur.gateBoxes + boxes,
           monstersKilled: cur.monstersKilled + 1,
           elitesKilled: cur.elitesKilled + (foe.elite ? 1 : 0),
           bossKills: cur.bossKills + (foe.isBoss ? 1 : 0),
@@ -347,6 +390,13 @@ export function useGame() {
         xp
       )
     );
+    if (foe.special) {
+      sfx.bossVictory();
+      snapshotRef.current.shake = 1;
+      if (foe.special === 'raid') winSpecial(winRaid(stateRef.current, Date.now()), '건물 탈환 성공!');
+      else winSpecial(winGate(stateRef.current), '균열 보스 격파!');
+      return;
+    }
     if (Math.random() < dropChance(foe, st.dropMult)) {
       findItem(rollItem(worldPower(s.difficulty, s.currentZone), foe.isBoss ? 'boss' : foe.elite ? 'elite' : 'normal'));
     }
@@ -382,7 +432,7 @@ export function useGame() {
       return;
     }
     spawnEnemy();
-  }, [findItem, goTo, pushLog, spawnEnemy, spawnText, spawnVfx, update]);
+  }, [findItem, goTo, pushLog, spawnEnemy, spawnText, spawnVfx, update, winSpecial]);
 
   const hitEnemy = useCallback(
     (raw: number, opts: { skill?: SkillId; crit?: boolean; label?: string; color?: string } = {}) => {
@@ -500,7 +550,10 @@ export function useGame() {
       return;
     }
     snap.heroHp = maxHp;
-    if (foe.isBoss) {
+    if (foe.special) {
+      pushLog(`🛡️ [${foe.name}]에게 밀려났습니다. 힘을 키워 다시 도전하세요!${foe.special === 'gate' ? ' (열쇠는 그대로 있습니다)' : ''}`);
+      spawnEnemy();
+    } else if (foe.isBoss) {
       pushLog(`🛡️ 보스 [${foe.name}]에게 밀려 후퇴했습니다. 몬스터를 잡으며 힘을 키운 뒤 [보스 재도전]을 누르세요!`);
       goTo({ stageInZone: retreatStage(stateRef.current), bossFailed: true });
     } else {
@@ -508,7 +561,7 @@ export function useGame() {
       pushLog(`🛡️ 체력이 바닥났습니다! 스테이지 ${stage}에서 힘을 키웁니다.`);
       goTo({ stageInZone: stage });
     }
-  }, [goTo, pushLog, spawnVfx]);
+  }, [goTo, pushLog, spawnEnemy, spawnVfx]);
 
   const enemyStrikes = useCallback(
     (heavy: boolean) => {
@@ -744,6 +797,7 @@ export function useGame() {
         enemyName: foe.name,
         enemyIsBoss: foe.isBoss,
         enemyIsElite: foe.elite !== null,
+        special: foe.special,
         enemyWeak: foe.def.weak,
         enemyKey: foe.def.name,
         charging: foe.charge > 0,
@@ -760,7 +814,7 @@ export function useGame() {
         update((cur) => addGold(cur, (st.totalRentPerSec * Math.max(0, now - since)) / 1000));
         return;
       }
-      update((cur) => gainXp(addGold(cur, reward.gold), reward.xp));
+      update((cur) => raidWhileAway(gainXp(addGold(cur, reward.gold), reward.xp), reward.seconds));
       setOffline((cur) =>
         cur ? { seconds: cur.seconds + reward.seconds, gold: cur.gold + reward.gold, xp: cur.xp + reward.xp } : reward
       );
@@ -805,6 +859,28 @@ export function useGame() {
         uiAccum = 0;
       }
 
+      setSlot(trendSlot(Date.now()));
+      b.raidTimer -= dt;
+      if (b.raidTimer <= 0) {
+        b.raidTimer = nextRaidSec();
+        const before = stateRef.current;
+        update((s) => startRaid(s, Date.now()));
+        const { raid } = stateRef.current;
+        if (raid && raid !== before.raid) {
+          sfx.bossWarning();
+          pushLog(`🚨 [${BUILDINGS.find((d) => d.id === raid.buildingId)!.name}]이(가) 습격당했습니다! 월세가 절반으로 줄었습니다. 타운에서 탈환하세요!`);
+        }
+      }
+
+      b.boxTimer -= dt;
+      const box = stateRef.current;
+      if (box.autoBox && box.shop.monthlyPass && b.boxTimer <= 0 && (box.gateBoxes > 0 || box.boxItem)) {
+        b.boxTimer = AUTO_BOX_SEC;
+        const opened = box.boxItem ? { state: box, prize: { kind: 'item' as const, item: box.boxItem } } : openBox(box);
+        update(() => (opened.state.boxItem ? settleBox(opened.state, autoChoice(opened.state, opened.state.boxItem)) : opened.state));
+        setPrize(opened.prize);
+      }
+
       b.eventTimer -= dt;
       if (b.eventTimer <= 0) {
         b.eventTimer = EVENT_GAP_SEC + Math.random() * EVENT_GAP_RANDOM_SEC;
@@ -815,6 +891,11 @@ export function useGame() {
     return () => clearInterval(interval);
   }, [castSkill, enemyStrikes, healHero, hitEnemy, onEnemyDefeated, spawnText, spawnVfx, update]);
 
+  const addBuff = (kind: keyof Timers, seconds: number) => {
+    buffsRef.current = { ...buffsRef.current, [kind]: Math.max(buffsRef.current[kind], seconds) };
+    setBuffTimers(buffsRef.current);
+  };
+
   /** Spends a currency if there is enough of it, then applies the change. */
   const buy = (currency: 'gold' | 'gems', cost: number, fn: (s: SaveState) => SaveState): boolean => {
     if (stateRef.current[currency] < cost) return false;
@@ -823,7 +904,10 @@ export function useGame() {
     return true;
   };
 
+  const estate = estateActions({ stateRef, statsRef, update, pushLog, addBuff, beginFight, setPrize });
+
   const actions = {
+    ...estate,
     castSkill,
     closeLoot: () => setLoot(null),
     closeOffline: () => setOffline(null),
@@ -852,7 +936,6 @@ export function useGame() {
 
     autoParty() {
       const s = stateRef.current;
-      const rarityWeight = { common: 1, rare: 1.5, epic: 2.3, legendary: 3.5 };
       const roleWeight = { melee: 1.15, ranged: 1.25, magic: 1.1 };
       const score = (n: (typeof NPCS)[number]) => {
         const lv = s.npcs[n.id]?.level ?? 1;
@@ -865,9 +948,9 @@ export function useGame() {
           (b.skillDmgPct ?? 0) * 1.2 +
           (b.atkSpeedPct ?? 0) * 1.6 +
           (b.hpPct ?? 0) * 0.8;
-        return (Math.log10(n.recruitCost + 10) * 25 + combatStat) * rarityWeight[n.rarity] * roleWeight[n.combatRole] * (1 + (lv - 1) * 0.25);
+        return (Math.log10(n.recruitCost + 10) * 25 + combatStat) * RARITY_POWER[n.rarity] * roleWeight[n.combatRole] * (1 + (lv - 1) * 0.25);
       };
-      const best = NPCS.filter((n) => s.npcs[n.id]?.recruited)
+      const best = NPCS.filter((n) => s.npcs[n.id]?.recruited && !isAway(s, n.id))
         .sort((a, b) => score(b) - score(a))
         .slice(0, PARTY_MAX)
         .map((n) => n.id);
@@ -930,6 +1013,7 @@ export function useGame() {
           nextNpcs[n.id]?.recruited &&
           n.preferredBuilding === targetId &&
           !alreadyHere.has(n.id) &&
+          !isAway(s, n.id) &&
           !isLockedPreferredElsewhere(n.id)
       ).sort((a, b) => nextNpcs[b.id].level * b.recruitCost - nextNpcs[a.id].level * a.recruitCost);
 
@@ -942,7 +1026,7 @@ export function useGame() {
 
       // 2) If slots remain, fill ONLY with currently idle (unassigned) NPCs prioritizing new races (never stealing from other buildings)
       const idleCandidates = NPCS.filter(
-        (n) => nextNpcs[n.id]?.recruited && nextNpcs[n.id].assignedBuilding === null && !alreadyHere.has(n.id)
+        (n) => nextNpcs[n.id]?.recruited && nextNpcs[n.id].assignedBuilding === null && !alreadyHere.has(n.id) && !isAway(s, n.id)
       ).sort((a, b) => {
         const aNew = racesHere.has(a.race) ? 0 : 1;
         const bNew = racesHere.has(b.race) ? 0 : 1;
@@ -980,9 +1064,7 @@ export function useGame() {
         },
       }));
       if (kind === 'goldRush' || kind === 'frenzy') {
-        const current = buffsRef.current[kind];
-        buffsRef.current = { ...buffsRef.current, [kind]: Math.max(current, 600) };
-        setBuffTimers(buffsRef.current);
+        addBuff(kind, 600);
       }
       sfx.bossVictory();
       const msg =
@@ -1053,10 +1135,12 @@ export function useGame() {
       pushLog(`👑 성장 패스 ${zoneId + 1}구역 보상 수령! 보석 +${gemReward} & 고급 장비 지급!`);
     },
 
-    summonNpcContract() {
+    /** Paid with gems, or with the contract pieces that buildings make. */
+    summonNpcContract(withPieces = false) {
       const s = stateRef.current;
-      const COST = 40;
-      if (s.gems < COST) return;
+      const COST = withPieces ? 0 : 40;
+      if (s.gems < COST || NPCS.every((n) => s.npcs[n.id].level >= getNpcMaxLevel(n))) return;
+      if (withPieces && !estate.takeContractPieces()) return;
       const lockedPool = NPCS.filter((n) => !s.npcs[n.id].recruited);
       if (lockedPool.length > 0) {
         const pick = lockedPool[Math.floor(Math.random() * lockedPool.length)];
@@ -1106,11 +1190,13 @@ export function useGame() {
       const done = buy('gold', bulkCost((l) => getBuildingCost(id, l), lv, levels), (s) => ({
         ...s,
         buildings: { ...s.buildings, [id]: { ...s.buildings[id], level: lv + levels } },
+        harvest: lv === 0 ? { ...s.harvest, [id]: Date.now() } : s.harvest,
       }));
       if (done) pushLog(`🏰 [${BUILDINGS.find((b) => b.id === id)!.name}] Lv.${lv + levels} ${lv === 0 ? '매입' : '증축'} 완료!`);
     },
 
     assignNpc(npcId: string, target: BuildingId | null) {
+      if (isAway(stateRef.current, npcId)) return;
       update((s) => {
         const buildings = { ...s.buildings };
         const npcs = { ...s.npcs };
@@ -1155,6 +1241,7 @@ export function useGame() {
     },
 
     toggleParty(npcId: string) {
+      if (isAway(stateRef.current, npcId)) return;
       update((s) => {
         if (s.party.includes(npcId)) return { ...s, party: s.party.filter((x) => x !== npcId) };
         return s.party.length < PARTY_MAX ? { ...s, party: [...s.party, npcId] } : s;
@@ -1215,10 +1302,10 @@ export function useGame() {
       pushLog(`⚜️ [${CLASSES[id].tierNames[classTier(s.heroLevel)]}]의 길을 걷기 시작했습니다! 궁극기 [${CLASSES[id].ultName}] 습득!`);
     },
 
-    drawRelics(count: 1 | 10): RelicPullResult[] {
-      const cost = count === 10 ? RELIC_DRAW10_GEMS : RELIC_DRAW_GEMS;
+    drawRelics(count: 1 | 10, withShards = false): RelicPullResult[] {
+      const cost = withShards ? 0 : count === 10 ? RELIC_DRAW10_GEMS : RELIC_DRAW_GEMS;
       const s = stateRef.current;
-      if (s.gems < cost) return [];
+      if (s.gems < cost || (withShards && s.consumables.relicShard < SHARDS_PER_DRAW)) return [];
       const nextRelics = { ...s.relics };
       const results: RelicPullResult[] = [];
       let refundGems = 0;
@@ -1239,7 +1326,7 @@ export function useGame() {
       }
 
       update((cur) => ({
-        ...cur,
+        ...(withShards ? spend(cur, 'relicShard', SHARDS_PER_DRAW) : cur),
         gems: cur.gems - cost + refundGems,
         relics: nextRelics,
       }));
@@ -1295,19 +1382,17 @@ export function useGame() {
         findItem(rollItem(worldPower(s.difficulty, s.maxUnlockedZone), 'boss'));
       }
       if (c.elite) {
-        if (enemyRef.current.isBoss) goTo({ stageInZone: lastStage(stateRef.current.difficulty) });
+        if (enemyRef.current.isBoss && !enemyRef.current.special) goTo({ stageInZone: lastStage(stateRef.current.difficulty) });
         spawnEnemy(true);
       }
       if (c.buffSeconds && c.buffType) {
-        const current = buffsRef.current[c.buffType];
-        buffsRef.current = { ...buffsRef.current, [c.buffType]: Math.max(current, c.buffSeconds) };
-        setBuffTimers(buffsRef.current);
+        addBuff(c.buffType, c.buffSeconds);
       }
     },
 
   };
 
-  return { state, stats, hud, cooldowns, buffTimers, logs, activeEvent, loot, offline, snapshotRef, actions };
+  return { state, stats, hud, cooldowns, buffTimers, logs, activeEvent, loot, offline, prize, slot, snapshotRef, actions };
 }
 
 export type GameActions = ReturnType<typeof useGame>['actions'];

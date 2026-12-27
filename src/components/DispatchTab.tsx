@@ -1,0 +1,80 @@
+import { useState } from 'react';
+import { Flag, Shield } from 'lucide-react';
+import { NPCS } from '../data/gameData';
+import { DISPATCH_MAX, RIVAL_LORDS } from '../data/estateData';
+import { art } from '../data/townData';
+import type { SaveState } from '../types/game';
+import type { GameActions } from '../useGame';
+import type { DispatchReport } from '../utils/estate';
+import { idleMembers, winChance } from '../utils/estate';
+import { formatNum } from '../utils/format';
+
+const timeLeft = (ms: number) => {
+  const minutes = Math.ceil(ms / 60_000);
+  return `${minutes >= 60 ? `${Math.floor(minutes / 60)}시간 ` : ''}${minutes % 60}분`;
+};
+
+/** Sends members without a job to a rival's district for two hours. */
+export function DispatchTab({ state, actions }: { state: SaveState; actions: GameActions }) {
+  const [picked, setPicked] = useState<string[] | null>(null); // null: the three strongest
+  const [report, setReport] = useState<DispatchReport | null>(null);
+  const idle = idleMembers(state);
+  const team = (picked ?? idle.map((n) => n.id)).filter((id) => idle.some((n) => n.id === id)).slice(0, DISPATCH_MAX);
+  const trip = state.dispatch;
+  const left = trip ? trip.endsAt - Date.now() : 0;
+  const toggle = (id: string) => setPicked(team.includes(id) ? team.filter((x) => x !== id) : [...team, id].slice(-DISPATCH_MAX));
+
+  return (
+    <div className="card dispatch">
+      {report && (
+        <p className="dispatch-report" role="status">
+          <b className={report.won ? 'gold-text' : ''}>{report.won ? '상권 쟁탈 성공!' : '아쉽게 밀렸습니다'}</b> +{formatNum(report.gold)}G · 보석 +{report.gems} · 상권 점수 +{report.points}
+          <br />
+          <Shield size={12} /> {report.defended ? '출전 파티가 상대의 보복 약탈도 막아 냈습니다!' : '보복 약탈은 막지 못했지만 잃은 것은 없습니다.'}
+        </p>
+      )}
+      {trip ? (
+        <div className="row-between">
+          <div className="dispatch-team">
+            {trip.npcIds.map((id) => (
+              <img key={id} src={art.npc(id)} alt={NPCS.find((n) => n.id === id)!.name} />
+            ))}
+            <div className="muted-sm">
+              <b>{RIVAL_LORDS.find((r) => r.id === trip.rivalId)!.name}</b>의 상권
+              <br />
+              성공 확률 {Math.round(winChance(state, trip.npcIds, trip.rivalId) * 100)}%
+            </div>
+          </div>
+          <button className="btn-gold" disabled={left > 0} onClick={() => setReport(actions.claimDispatch())}>
+            {left > 0 ? `${timeLeft(left)} 남음` : '돌아왔습니다! 보상 받기'}
+          </button>
+        </div>
+      ) : idle.length === 0 ? (
+        <div className="muted-sm">보낼 길드원이 없습니다. 건물이나 전투 파티에 없는 길드원만 떠날 수 있어요.</div>
+      ) : (
+        <>
+          <div className="muted-sm">
+            쉬는 길드원을 {DISPATCH_MAX}명까지 고른 뒤, 아래에서 상대를 정하세요. 2시간 뒤 골드·보석·상권 점수를 가져옵니다.
+          </div>
+          <div className="dispatch-pool">
+            {idle.map((n) => (
+              <button key={n.id} aria-pressed={team.includes(n.id)} onClick={() => toggle(n.id)}>
+                <img src={art.npc(n.id)} alt="" loading="lazy" />
+                {n.name}
+                <small>Lv.{state.npcs[n.id].level}</small>
+              </button>
+            ))}
+          </div>
+          <div className="dispatch-rivals">
+            {[...RIVAL_LORDS].reverse().map((r) => (
+              <button key={r.id} className="btn-outline" disabled={team.length === 0} onClick={() => { setReport(null); setPicked(null); actions.sendDispatch(r.id, team); }}>
+                <Flag size={13} /> {r.name}
+                <small>성공 {Math.round(winChance(state, team, r.id) * 100)}%</small>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

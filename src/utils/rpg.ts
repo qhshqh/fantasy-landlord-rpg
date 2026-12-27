@@ -24,9 +24,11 @@ import {
   ZONES_PER_DIFFICULTY,
 } from '../data/rpgData';
 import { WEAPON_KIND } from '../data/heroRig';
+import { LEASES, RIVAL_LORDS, type SpecialFight } from '../data/estateData';
 import type {
   Bounty,
   ClassId,
+  ConsumableId,
   DerivedStats,
   ElitePrefix,
   EquipSlot,
@@ -47,12 +49,12 @@ const DIFFICULTY_ATK = 890;
 const DIFFICULTY_GOLD = 10000;
 // Heroes outgrow the zone table early on, so each of the first worlds adds this much on top.
 // Levels come slower afterwards, so the extra growth stops there.
-const RAMP_WORLDS = 8;
+const RAMP_WORLDS = 9;
 const HP_RAMP = 3;
 const ATK_RAMP = 1.7;
 // By then gold buys less power per world than monsters gain, so their HP grows this much slower
 const EASE_FROM_WORLD = 13;
-const HP_EASE = 0.75;
+const HP_EASE = 0.83;
 export const KILLS_PER_STAGE = 8;
 /** Stages before the zone boss, per difficulty; the last entry covers everything above. */
 const STAGES = [30, 40, 50, 60];
@@ -63,7 +65,7 @@ const STAGE_GOLD = 2;
 const STAGE_XP = 1.5;
 const HP_BASE = 3;
 const ATK_BASE = 0.8;
-const BOSS_HP = 330;
+const BOSS_HP = 650;
 const BOSS_ATK = 3;
 const ELITE_CHANCE = 0.12;
 const XP_GROWTH = 2.3;
@@ -79,6 +81,7 @@ export interface Enemy {
   xp: number;
   isBoss: boolean;
   elite: ElitePrefix | null;
+  special: SpecialFight | null; // fought outside the stages
   speed: number;
   enraged: boolean;
   charge: number; // 0 = not charging, else 0..1
@@ -136,6 +139,7 @@ export function createEnemy(
     xp: 6 * Math.pow(XP_GROWTH, power) * (isBoss ? 8 : elite ? 3 : STAGE_XP ** depth),
     isBoss,
     elite,
+    special: null,
     speed: (isBoss ? 0.75 : 0.55) * e.speed,
     enraged: false,
     charge: 0,
@@ -178,13 +182,19 @@ export function stageProgress(s: SaveState): number {
   return stagesBefore(s.difficulty) + Math.max(zones * last, s.currentZone * last + Math.min(last, s.stageInZone - 1));
 }
 
-/** Reads a stageProgress number back as the stage being played, e.g. "쉬움 3-12" for zone 3, stage 12. */
-export function stageLabel(progress: number): string {
+/** Reads a stageProgress number back as the stage being played. */
+export function stageAt(progress: number): { difficulty: number; zone: number; stage: number } {
   let difficulty = 0;
   while (stagesBefore(difficulty + 1) <= progress) difficulty++;
   const at = progress - stagesBefore(difficulty);
   const last = lastStage(difficulty);
-  return `${difficultyName(difficulty)} ${Math.floor(at / last) + 1}-${(at % last) + 1}`;
+  return { difficulty, zone: Math.floor(at / last), stage: (at % last) + 1 };
+}
+
+/** e.g. "쉬움 3-12" for zone 3, stage 12. */
+export function stageLabel(progress: number): string {
+  const { difficulty, zone, stage } = stageAt(progress);
+  return `${difficultyName(difficulty)} ${zone + 1}-${stage}`;
 }
 
 /* ---------- Experience ---------- */
@@ -220,8 +230,7 @@ export const addGold = (s: SaveState, gold: number): SaveState => ({
 
 /* ---------- Items ---------- */
 
-function rollRarity(source: keyof typeof DROP_WEIGHTS, rng: Rng): Rarity {
-  const weights = DROP_WEIGHTS[source];
+export function pickWeighted(weights: Record<Rarity, number>, rng: Rng): Rarity {
   let r = rng() * RARITY_ORDER.reduce((sum, k) => sum + weights[k], 0);
   for (const k of RARITY_ORDER) {
     r -= weights[k];
@@ -231,7 +240,7 @@ function rollRarity(source: keyof typeof DROP_WEIGHTS, rng: Rng): Rarity {
 }
 
 export function rollItem(power: number, source: keyof typeof DROP_WEIGHTS | Rarity, rng: Rng = Math.random): Item {
-  const rarity = source in DROP_WEIGHTS ? rollRarity(source as keyof typeof DROP_WEIGHTS, rng) : (source as Rarity);
+  const rarity = source in DROP_WEIGHTS ? pickWeighted(DROP_WEIGHTS[source as keyof typeof DROP_WEIGHTS], rng) : (source as Rarity);
   const slots = Object.keys(SLOT_MAIN) as EquipSlot[];
   const slot = slots[Math.floor(rng() * slots.length)];
   const main = SLOT_MAIN[slot];
@@ -298,15 +307,16 @@ export const isUpgrade = (s: SaveState, item: Item) => {
   return !worn || itemScore(item) > itemScore(worn);
 };
 
-/** Adds a found item; sells it instead when auto-sell applies or the bag is full. */
-export function addItem(s: SaveState, item: Item): { state: SaveState; sold: 'auto' | 'full' | null } {
-  const next = { ...s, itemsFound: s.itemsFound + 1 };
+/** Puts an item in the bag; sells it instead when auto-sell applies or the bag is full. */
+export function stow(s: SaveState, item: Item): { state: SaveState; sold: 'auto' | 'full' | null } {
   const limit = RARITY_ORDER.indexOf(s.autoSell as Rarity); // -1 when off
   const auto = RARITY_ORDER.indexOf(item.rarity) <= limit && !isUpgrade(s, item);
   const full = s.inventory.length >= INVENTORY_MAX;
-  if (auto || full) return { state: addGold(next, sellPrice(item)), sold: auto ? 'auto' : 'full' };
-  return { state: { ...next, inventory: [item, ...s.inventory] }, sold: null };
+  if (auto || full) return { state: addGold(s, sellPrice(item)), sold: auto ? 'auto' : 'full' };
+  return { state: { ...s, inventory: [item, ...s.inventory] }, sold: null };
 }
+
+export const addItem = (s: SaveState, item: Item) => stow({ ...s, itemsFound: s.itemsFound + 1 }, item);
 
 export function equipItem(s: SaveState, id: string): SaveState {
   const item = s.inventory.find((i) => i.id === id);
@@ -465,6 +475,26 @@ const isItem = (i: unknown): i is Item => {
   );
 };
 
+const whole = (v: unknown) => Math.floor(num(v, 0));
+
+/** Reads the parts of a save that belong to the town: boxes, raids, resources, leases and dispatches. */
+function readEstate(raw: Partial<SaveState>, init: SaveState): Partial<SaveState> {
+  const { raid, dispatch } = raw;
+  const known = (id: unknown) => BUILDINGS.some((b) => b.id === id);
+  const team = Array.isArray(dispatch?.npcIds) ? dispatch.npcIds.filter((id) => raw.npcs?.[id]?.recruited && NPCS.some((n) => n.id === id)) : [];
+  return {
+    gateBoxes: raw.gateBoxes === undefined ? init.gateBoxes : whole(raw.gateBoxes),
+    boxesOpened: whole(raw.boxesOpened),
+    boxItem: isItem(raw.boxItem) ? raw.boxItem : null,
+    autoBox: raw.autoBox === true,
+    raid: raid && known(raid.buildingId) ? { buildingId: raid.buildingId, startedAt: num(raid.startedAt, 0), bossPower: whole(raid.bossPower) } : null,
+    harvest: Object.fromEntries(Object.entries(raw.harvest ?? {}).filter(([id, at]) => known(id) && Number.isFinite(at))),
+    consumables: Object.fromEntries(Object.keys(init.consumables).map((id) => [id, whole(raw.consumables?.[id as ConsumableId])])) as SaveState['consumables'],
+    dispatch: dispatch && team.length > 0 && RIVAL_LORDS.some((r) => r.id === dispatch.rivalId) ? { rivalId: dispatch.rivalId, npcIds: team, endsAt: num(dispatch.endsAt, 0) } : null,
+    rankPoints: whole(raw.rankPoints),
+  };
+}
+
 function readPlace(raw: Partial<Place>, difficulty: number): Place {
   const maxUnlockedZone = Math.min(ZONES.length - 1, Math.floor(num(raw.maxUnlockedZone, 0)));
   const stageInZone = Math.min(bossStage(difficulty), Math.max(1, Math.floor(num(raw.stageInZone, 1))));
@@ -505,7 +535,9 @@ export function migrateSave({ places, ...raw }: Partial<SaveState> & { places?: 
       growthClaimed: Array.isArray(raw.shop?.growthClaimed) ? raw.shop.growthClaimed : [],
       adCooldowns: { ...init.shop.adCooldowns, ...(raw.shop?.adCooldowns ?? {}) },
     },
+    ...readEstate(raw, init),
   };
+  for (const b of Object.values(s.buildings)) if (b.lease && !(b.lease in LEASES)) delete b.lease;
   s.gold = num(raw.gold, init.gold);
   s.totalGoldEarned = num(raw.totalGoldEarned, s.gold);
   s.gems = num(raw.gems, 0);

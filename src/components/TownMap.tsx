@@ -2,10 +2,13 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Lock, Maximize2, Minus, Plus, X } from 'lucide-react';
 import { BUILDINGS, NPCS, RACES } from '../data/gameData';
 import { art, BUILDING_SPOTS, MAP_H, MAP_PAD, MAP_W, PLAZA, RACE_HEIGHT, townOf, TOWNS } from '../data/townData';
+import { CONSUMABLES, PRODUCE, TREND_MS } from '../data/estateData';
 import type { BuildingId, DerivedStats, SaveState } from '../types/game';
 import type { GameActions } from '../useGame';
 import { formatNum, getBuildingCost } from '../utils/format';
-import { gearLook, isContentUnlocked } from '../utils/rpg';
+import { harvestReady, trendOf } from '../utils/estate';
+import { gearLook, isContentUnlocked, ownedBuildings } from '../utils/rpg';
+import { GameIcon } from './GameIcon';
 import { HeroFigure } from './HeroFigure';
 import { BuildingSheet, HeroSheet, NpcSheet } from './TownSheets';
 
@@ -15,6 +18,8 @@ interface Props {
   state: SaveState;
   stats: DerivedStats;
   actions: GameActions;
+  slot: number; // the running half hour, which decides the city trend
+  onFight: () => void;
 }
 interface Point {
   x: number;
@@ -63,27 +68,50 @@ const pickKey = (p: TownPick) => (p.kind === 'hero' ? 'hero' : `${p.kind}:${p.id
 
 /** The towns side by side: swipe or use the arrows to go from one to the next. */
 export const TownMap: React.FC<Props> = (props) => {
-  const [{ town, from }, setTown] = useState({ town: 0, from: 0 });
+  const { state, actions, slot } = props;
+  const raided = BUILDINGS.find((b) => b.id === state.raid?.buildingId);
+  const raidTown = raided ? townOf(raided) : -1;
+  const [{ town, from }, setTown] = useState(() => ({ town: Math.max(0, raidTown), from: Math.max(0, raidTown) }));
+  const trend = trendOf(slot);
+  const now = Date.now();
+  const owned = ownedBuildings(state).map((b) => b.id);
+  const ready = owned.reduce((sum, id) => sum + harvestReady(state, id, now), 0);
   const turn = (step: number) => setTown(({ town: at }) => ({ town: Math.min(TOWNS.length - 1, Math.max(0, at + step)), from: at }));
   return (
     <div className="town">
       <TownScene key={town} {...props} town={town} enter={Math.sign(town - from)} onTurn={turn} />
       <nav className="town-nav" aria-label="타운 이동">
-        <button className="icon-btn" aria-label="이전 타운" disabled={town === 0} onClick={() => turn(-1)}>
+        <button className={`icon-btn ${raidTown >= 0 && raidTown < town ? 'alarm' : ''}`} aria-label="이전 타운" disabled={town === 0} onClick={() => turn(-1)}>
           <ChevronLeft size={18} />
         </button>
         <span aria-live="polite">
           <b>{TOWNS[town]}</b> {town + 1} / {TOWNS.length}
         </span>
-        <button className="icon-btn" aria-label="다음 타운" disabled={town === TOWNS.length - 1} onClick={() => turn(1)}>
+        <button className={`icon-btn ${raidTown > town ? 'alarm' : ''}`} aria-label="다음 타운" disabled={town === TOWNS.length - 1} onClick={() => turn(1)}>
           <ChevronRight size={18} />
         </button>
       </nav>
+      <div className="town-trend">
+        <b>{trend.name}</b> {trend.buildings.map((id) => BUILDINGS.find((b) => b.id === id)!.name).join('·')} {trend.desc}{' '}
+        <em>{Math.ceil(((slot + 1) * TREND_MS - now) / 60_000)}분 남음</em>
+      </div>
+      <div className="town-harvest">
+        {state.consumables.goldTicket > 0 && (
+          <button className="btn-outline" title={CONSUMABLES.goldTicket.desc} onClick={actions.useTicket}>
+            <GameIcon name="item-ticket" size={24} /> 월세 10분 <b>×{state.consumables.goldTicket}</b>
+          </button>
+        )}
+        {owned.length > 0 && (
+          <button className="btn-gold" disabled={ready < 1} onClick={() => actions.harvest(owned)}>
+            전체 수확{ready > 0 && ` ${ready}`}
+          </button>
+        )}
+      </div>
     </div>
   );
 };
 
-const TownScene: React.FC<Props & { town: number; enter: number; onTurn: (step: number) => void }> = ({ state, stats, actions, town, enter, onTurn }) => {
+const TownScene: React.FC<Props & { town: number; enter: number; onTurn: (step: number) => void }> = ({ state, stats, actions, slot, onFight, town, enter, onTurn }) => {
   const frameRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
   const view = useRef({ x: 0, y: 0, scale: 0 });
@@ -104,7 +132,8 @@ const TownScene: React.FC<Props & { town: number; enter: number; onTurn: (step: 
     return NPCS.filter((n) => {
       const { recruited, assignedBuilding } = state.npcs[n.id];
       const work = BUILDINGS.find((b) => b.id === assignedBuilding);
-      if ((work ? townOf(work) : 0) !== town) return false;
+      // Idle members rest in the first town; job seekers wait in the town that opened to them
+      if ((work ? townOf(work) : recruited ? 0 : townOf(n)) !== town) return false;
       return recruited || (isContentUnlocked(state, n.unlockZone) && ++strangers <= MAX_STRANGERS);
     });
   }, [state, town]);
@@ -114,12 +143,13 @@ const TownScene: React.FC<Props & { town: number; enter: number; onTurn: (step: 
     const crowd: Partial<Record<BuildingId, number>> = {};
     for (const n of people) {
       const own = state.npcs[n.id];
-      const at = own.recruited ? own.assignedBuilding : n.preferredBuilding;
+      const wish = buildings.find((b) => b.id === n.preferredBuilding)?.id;
+      const at = own.recruited ? own.assignedBuilding : wish;
       if (at) crowd[at] = (crowd[at] ?? 0) + 1;
       next.set(n.id, at ? besideLot(at, crowd[at]! - 1) : PLAZA);
     }
     homes.current = next;
-  }, [people, state.npcs]);
+  }, [people, buildings, state.npcs]);
 
   /** Minimum scale always fits the full width of the 1536px estate so buildings are never cropped on phones. */
   const getFitScale = (frame: HTMLDivElement) => {
@@ -399,13 +429,14 @@ const TownScene: React.FC<Props & { town: number; enter: number; onTurn: (step: 
               const open = isContentUnlocked(state, b.unlockZone);
               const cost = getBuildingCost(b.id, level);
               const active = pick?.kind === 'building' && pick.id === b.id;
+              const raid = state.raid?.buildingId === b.id;
               return (
                 <button
                   key={b.id}
-                  className={`town-building ${level ? 'owned' : open ? 'for-sale' : 'closed'} ${active ? 'active' : ''}`}
+                  className={`town-building ${raid ? 'raided' : ''} ${trendOf(slot).buildings.includes(b.id) && level ? 'hot' : ''} ${level ? 'owned' : open ? 'for-sale' : 'closed'} ${active ? 'active' : ''}`}
                   style={{ left: spot.x, top: spot.y + 4, width: spot.size, zIndex: spot.y }}
                   onClick={choose({ kind: 'building', id: b.id })}
-                  aria-label={`${b.name}${level ? ` 레벨 ${level}` : open ? ' 매입 가능' : ' 잠김'}`}
+                  aria-label={`${raid ? '습격당함! ' : ''}${b.name}${level ? ` 레벨 ${level}` : open ? ' 매입 가능' : ' 잠김'}`}
                 >
                   <img src={art.building(b.id)} alt="" draggable={false} />
                   {level > 0 && (
@@ -413,6 +444,7 @@ const TownScene: React.FC<Props & { town: number; enter: number; onTurn: (step: 
                       +{formatNum(stats.buildingRents[b.id] * 4)}
                     </span>
                   )}
+                  {raid && <span className="raid-badge">⚔️ 습격! 탈환</span>}
                   <span className="town-plate">
                     {!open && <Lock size="1em" />}
                     <b>{b.name}</b>
@@ -421,6 +453,27 @@ const TownScene: React.FC<Props & { town: number; enter: number; onTurn: (step: 
                   </span>
                 </button>
               );
+            })}
+
+            {buildings.map((b) => {
+              const count = harvestReady(state, b.id, Date.now());
+              const { item } = PRODUCE[b.id];
+              const spot = BUILDING_SPOTS[b.id];
+              return count > 0 ? (
+                <button
+                  key={b.id}
+                  className="harvest-bubble"
+                  style={{ left: spot.x + spot.size * 0.3, top: spot.y - spot.size * 0.72 }}
+                  aria-label={`${b.name} 수확 ${count}개`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (!drag.current?.moved) actions.harvest([b.id]);
+                  }}
+                >
+                  <img src={art.icon(item === 'gems' ? 'ui-gem' : CONSUMABLES[item].icon)} alt="" draggable={false} />
+                  <b>{count}</b>
+                </button>
+              ) : null;
             })}
 
             <button ref={setWalkerEl(HERO)} className="town-person lord" onClick={choose({ kind: 'hero' })} aria-label="내 영웅">
@@ -541,7 +594,7 @@ const TownScene: React.FC<Props & { town: number; enter: number; onTurn: (step: 
           <button className="icon-btn sheet-close" aria-label="닫기" onClick={() => setPick(null)}>
             <X size={16} />
           </button>
-          {pick.kind === 'building' && <BuildingSheet id={pick.id} state={state} stats={stats} actions={actions} onPick={setPick} />}
+          {pick.kind === 'building' && <BuildingSheet id={pick.id} state={state} stats={stats} actions={actions} onPick={setPick} slot={slot} onFight={onFight} />}
           {pick.kind === 'npc' && <NpcSheet id={pick.id} state={state} actions={actions} onPick={setPick} />}
           {pick.kind === 'hero' && <HeroSheet state={state} stats={stats} />}
         </aside>

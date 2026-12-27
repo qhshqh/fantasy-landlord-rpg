@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Gem, PlayCircle } from 'lucide-react';
 import { NPCS, ZONES } from '../data/gameData';
+import { PIECES_PER_CONTRACT } from '../data/estateData';
 import { CHEST_GEMS } from '../data/rpgData';
 import type { AdBoostKind, DerivedStats, SaveState } from '../types/game';
 import type { GameActions } from '../useGame';
@@ -97,9 +98,16 @@ export const ShopPanel: React.FC<Props> = ({ state, stats, actions }) => {
           </b>
           <div className="muted-sm">미영입 길드원 1명 즉시 영입 (전원 보유 시 만렙이 아닌 길드원 1명 Lv.+1)</div>
         </div>
-        <button className="btn-gold" disabled={state.gems < 40 || allNpcsMaxed} onClick={actions.summonNpcContract}>
-          <GameIcon name="ui-gem" size={18} /> 40
-        </button>
+        <div className="price-stack">
+          <button className="btn-gold" disabled={state.gems < 40 || allNpcsMaxed} onClick={() => actions.summonNpcContract()}>
+            <GameIcon name="ui-gem" size={18} /> 40
+          </button>
+          {state.consumables.contract > 0 && (
+            <button className="btn-outline" disabled={state.consumables.contract < PIECES_PER_CONTRACT || allNpcsMaxed} onClick={() => actions.summonNpcContract(true)}>
+              <GameIcon name="item-contract" size={18} /> {state.consumables.contract} / {PIECES_PER_CONTRACT}
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="card row-between">
@@ -144,7 +152,7 @@ export const ShopPanel: React.FC<Props> = ({ state, stats, actions }) => {
             건물주 편의 정액권 (30일)
           </b>
           <div className="muted-sm">
-            <b>자동 스킬 해금</b> · 즉시 보석 +120 · 매일 보석 +30 · 월세 +10% · 경험치 +15%
+            <b>자동 스킬 · 상자 연속 자동 개봉 해금</b> · 즉시 보석 +120 · 매일 보석 +30 · 월세 +10% · 경험치 +15%
           </div>
         </div>
         {state.shop.monthlyPass ? (
