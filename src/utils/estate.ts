@@ -1,10 +1,10 @@
 import { NPCS, ZONES } from '../data/gameData';
 import * as D from '../data/estateData';
 import type { SpecialFight, TrendDef } from '../data/estateData';
-import { RARITY_ORDER } from '../data/rpgData';
+import { RARITY_ORDER, TRIALS } from '../data/rpgData';
 import type { BuildingId, ConsumableId, Item, NpcDef, Rarity, SaveState } from '../types/game';
 import { computeDerivedStats } from './format';
-import { addGold, addItem, createEnemy, isUpgrade, itemScore, ownedBuildings, pickWeighted, questReward, rollItem, sellPrice, stageAt, stageProgress, stow, worldPower } from './rpg';
+import { addGold, addItem, createEnemy, isUpgrade, itemScore, ownedBuildings, pickWeighted, questReward, rollItem, sellPrice, stageAt, stageProgress, stow, trialReady, worldPower } from './rpg';
 import type { Enemy } from './rpg';
 
 type Rng = () => number;
@@ -75,13 +75,20 @@ export function startRaid(s: SaveState, now: number, rng: Rng = Math.random): Sa
 }
 
 /** A boss measured on the monsters of one stage, given as a stageProgress number. */
-export function specialBoss(kind: SpecialFight, progress: number): Enemy {
+export function specialBoss(kind: Exclude<SpecialFight, 'dungeon'>, progress: number): Enemy {
   const { title, hp, atk } = D.SPECIAL_BOSSES[kind];
   const { difficulty, zone, stage } = stageAt(progress);
   const mob = createEnemy(zone, stage, difficulty, false, () => 0.99);
   const def = ZONES[zone].boss;
   const maxHp = mob.maxHp * hp;
   return { ...mob, def, name: `${title} ${def.name}`, hp: maxHp, maxHp, atk: Math.floor(mob.atk * atk), gold: mob.gold * 5, xp: mob.xp * 8, speed: 0.75, isBoss: true, special: kind };
+}
+
+/** The judge of the hero's next promotion, or null while there is none to take. */
+export function trialBoss(s: SaveState): Enemy | null {
+  if (!trialReady(s)) return null;
+  const { boss, progress } = TRIALS[s.classTier];
+  return { ...specialBoss('trial', progress), def: boss, name: boss.name };
 }
 
 export interface FightReward {
@@ -191,6 +198,14 @@ export function sendDispatch(s: SaveState, rivalId: string, npcIds: string[], no
   const team = npcIds.filter((id) => idle.includes(id)).slice(0, D.DISPATCH_MAX);
   if (s.dispatch || team.length === 0 || rivalTier(rivalId) >= D.RIVAL_LORDS.length) return s;
   return { ...s, dispatch: { rivalId, npcIds: team, endsAt: now + D.DISPATCH_MS } };
+}
+
+/** Gems to bring the team home at once. */
+export const rushCost = (s: SaveState, now: number): number => (s.dispatch ? Math.max(0, Math.ceil((s.dispatch.endsAt - now) / D.RUSH_MS_PER_GEM)) : 0);
+export function rushDispatch(s: SaveState, now: number): SaveState | null {
+  const cost = rushCost(s, now);
+  if (!s.dispatch || cost < 1 || s.gems < cost) return null;
+  return { ...s, gems: s.gems - cost, dispatch: { ...s.dispatch, endsAt: now } };
 }
 
 export interface DispatchReport {

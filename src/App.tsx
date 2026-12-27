@@ -1,27 +1,30 @@
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
+import { DUNGEON_WAVES } from './data/dungeonData';
+import { dungeonDef } from './utils/dungeon';
 import {
   Building2,
+  ChevronDown,
   Compass,
-  Crown,
-  Heart,
   Lock,
   PlayCircle,
   ScrollText,
   Swords,
+  Settings,
   Trophy,
-  Volume2,
-  VolumeX,
   X,
   Zap,
+  Award,
 } from 'lucide-react';
 import { BUILDINGS, RANKS, SKILLS, ZONES } from './data/gameData';
-import { CLASS_LEVELS, CLASSES, CODEX_STEPS, difficultyName, QUESTS } from './data/rpgData';
+import { CLASS_LEVELS, CLASS_TIER_MULT, CLASSES, CODEX_STEPS, difficultyName, QUESTS } from './data/rpgData';
 import { art, skillIcon } from './data/townData';
-import { formatNum, getBuildingCost } from './utils/format';
-import { claimableCount, classTier, goalValue, isContentUnlocked, isUpgrade, KILLS_PER_STAGE, knownSkill, lastStage, nextStage, xpNeeded } from './utils/rpg';
+import { clock, formatNum, getBuildingCost, hasMonthlyPass } from './utils/format';
+import { claimableCount, goalValue, isContentUnlocked, isUpgrade, KILLS_PER_STAGE, knownSkill, lastStage, nextStage, trialReady, xpNeeded } from './utils/rpg';
 import { useGame } from './useGame';
 import { BoxButton, BoxPrizeCard, PotionButtons } from './components/GateBox';
 import { AdventurePanel } from './components/AdventurePanel';
+import { DungeonPanel } from './components/DungeonPanel';
+import { WalletButton } from './components/WalletButton';
 import { BattleCanvas } from './components/BattleCanvas';
 import { GearPanel } from './components/GearPanel';
 import { HeroPanel } from './components/HeroPanel';
@@ -31,20 +34,37 @@ import { NpcGuildPanel } from './components/NpcGuildPanel';
 import { NpcPortrait } from './components/NpcPortrait';
 import { QuestPanel } from './components/QuestPanel';
 import { RankingModal } from './components/RankingModal';
+import { RankModal } from './components/RankModal';
 import { RelicPanel } from './components/RelicPanel';
+import { SettingsModal } from './components/SettingsModal';
 import { ShopPanel } from './components/ShopPanel';
 import { TownMap } from './components/TownMap';
+import { useSound } from './useSound';
+import { TutorialOverlay } from './components/TutorialOverlay';
+import { DAILY_GIFT, GROWTH_PASSES } from './data/shopData';
+import { nextTutorial, type Tutorial, type TutorialPlace } from './data/tutorialData';
+import { rankSteps } from './utils/rank';
+import { goodsLeft, monthlyGemsReady, passClaims } from './utils/shop';
 
 const TABS = [
   { id: 'quests', label: '퀘스트', icon: 'ui-quests' },
   { id: 'hero', label: '영웅', icon: 'ui-hero' },
   { id: 'gear', label: '장비', icon: 'ui-gear' },
   { id: 'npcs', label: '길드원', icon: 'ui-npcs' },
-  { id: 'adventure', label: '모험', icon: 'ui-adventure' },
+  { id: 'dungeon', label: '던전', icon: 'ui-dungeon' },
   { id: 'relics', label: '아티팩트', icon: 'ui-relics' },
   { id: 'shop', label: '상점', icon: 'ui-chest' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
+
+/** What the battle view calls a fight outside the stages; dungeons go by their own name. */
+const SPECIAL_TEXT = {
+  raid: { sub: '건물 탈환 전투!', intro: '습격대장 등장' },
+  gate: { sub: '균열 보스전!', intro: '균열 보스 등장' },
+  trial: { sub: '승급 심사!', intro: '승급 심사 시작' },
+  dungeon: { sub: '던전 전투!', intro: '던전 입장' },
+};
+const TUTORIAL_REST_MS = 12_000;
 
 const percent = (value: number, max: number) => `${Math.max(0, Math.min(100, (value / Math.max(1, max)) * 100))}%`;
 
@@ -56,7 +76,36 @@ export function App() {
   // On wide screens CSS keeps both visible.
   const [menuOpen, setMenuOpen] = useState(false);
   const [eventOpen, setEventOpen] = useState(false);
+  const [seenTier, setSeenTier] = useState(state.classTier); // a higher tier than this is news to celebrate
   const [rankingOpen, setRankingOpen] = useState(false);
+  const [rankOpen, setRankOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [tutorial, setTutorial] = useState<Tutorial | null>(null);
+  const [tutorialRest, setTutorialRest] = useState(false);
+  useSound(state, view === 'town' ? 'town' : hud.enemyIsBoss ? 'boss' : 'battle');
+  // One lesson at a time, never over another window or a special fight, with a breather in between
+  if (!tutorial && !tutorialRest && !offline && !mapOpen && !rankingOpen && !rankOpen && !settingsOpen && !eventOpen && state.classTier <= seenTier && !hud.special) {
+    const next = nextTutorial(state);
+    // Menus open windows of their own: a guild member's page, a summon
+    if (next && !document.querySelector('[aria-modal="true"]')) setTutorial(next);
+  }
+  useEffect(() => {
+    if (!tutorialRest) return;
+    const id = setTimeout(() => setTutorialRest(false), TUTORIAL_REST_MS);
+    return () => clearTimeout(id);
+  }, [tutorialRest]);
+  const closeTutorial = () => {
+    actions.finishTutorial(tutorial!.id);
+    setTutorial(null);
+    setTutorialRest(true);
+  };
+  const showPlace = (place: TutorialPlace) => {
+    const game = place === 'battle' || place === 'town';
+    if (game) setView(place);
+    else setActiveTab(place);
+    setMenuOpen(!game);
+  };
   /** Special bosses are met in the battle view, whatever is open. */
   const watchFight = () => {
     setView('battle');
@@ -67,33 +116,35 @@ export function App() {
     setActiveTab(id);
   };
 
-  const rank = RANKS[stats.rankIndex];
+  const rank = RANKS[state.rank];
+  const nextRank = RANKS[state.rank + 1];
+  const steps = rankSteps(state, stats.atk);
+  const rankPercent = nextRank ? Math.floor((steps.reduce((sum, step) => sum + step.ratio, 0) / steps.length) * 100) : 100;
   const zone = ZONES[state.currentZone];
+  const dungeon = hud.run && dungeonDef(hud.run.id);
+  const monthly = hasMonthlyPass(state);
   const heroClass = state.heroClass ? CLASSES[state.heroClass] : null;
-  const heroTitle = heroClass ? heroClass.tierNames[classTier(state.heroLevel)] : rank.name;
+  const heroTitle = heroClass ? heroClass.tierNames[state.classTier] : rank.name;
   const weakKnown = (state.codex[hud.enemyKey] ?? 0) >= CODEX_STEPS[0];
   const quest = QUESTS[state.questIndex];
   const questDone = quest && goalValue(state, quest.goal) >= quest.target;
   const canPickClass = !state.heroClass && state.heroLevel >= CLASS_LEVELS[0];
 
-  const shopClaimable =
-    (state.shop.growthPass
-      ? ZONES.filter((z) => (state.difficulty > 0 || state.bossesDefeated.includes(z.id)) && !state.shop.growthClaimed.includes(z.id)).length
-      : 0);
+  const shopClaimable = GROWTH_PASSES.flatMap((_, d) => passClaims(state, d)).length;
 
   const badges: Partial<Record<TabId, number>> = {
     quests: claimableCount(state),
-    hero: state.statPoints + state.skillPoints + (canPickClass ? 1 : 0),
+    hero: state.statPoints + state.skillPoints + (canPickClass || trialReady(state) ? 1 : 0),
     gear: state.inventory.filter((i) => isUpgrade(state, i)).length,
-    shop: shopClaimable,
+    shop: shopClaimable + goodsLeft(state, DAILY_GIFT, Date.now()) + (monthlyGemsReady(state, Date.now()) ? 1 : 0),
   };
 
   const banner: Record<TabId, string> = {
     quests: art.zone(0),
-    hero: state.heroClass ? art.classArt(state.heroClass) : art.zone(1),
+    hero: state.heroClass ? art.classArt(state.heroClass, state.classTier) : art.zone(1),
     gear: art.zone(3),
     npcs: art.zone(2),
-    adventure: art.zone(state.currentZone),
+    dungeon: art.dungeon('ruins'),
     relics: art.zone(5),
     shop: art.zone(4),
   };
@@ -105,56 +156,47 @@ export function App() {
   return (
     <div className="app-shell">
       <header className="top-header">
-        <div className="brand-group">
-          <div className="brand-crest">
-            <Crown size={24} />
-          </div>
-          <div>
-            <h1 className="brand-title font-fantasy">CROWN & COIN</h1>
-            <span className="rank-pill">
-              <Crown size={12} /> {rank.name}
+        <h1 className="brand-title font-fantasy">CROWN & COIN</h1>
+        <button
+          className="brand-group"
+          onClick={() => setRankOpen(true)}
+          aria-label={`${state.nickname}, 직위 ${rank.name}, ${nextRank ? `다음 직위까지 ${rankPercent}%` : '최고 직위'}`}
+        >
+          <GameIcon name={`rank-${state.rank}`} size={52} />
+          <span className="rank-plate">
+            <b>{state.nickname}</b>
+            <small>{rank.name}</small>
+            <span className="rank-track">
+              <i style={{ width: `${rankPercent}%` }} />
             </span>
-          </div>
-        </div>
+          </span>
+        </button>
 
         <div className="resource-bar">
-          <div className="res-chip">
-            <GameIcon name="ui-gold" size={26} />
+          <WalletButton state={state} rentPerSec={stats.totalRentPerSec} />
+          <button className="res-chip gem" aria-label={`다이아 ${formatNum(state.gems)}, 상점 열기`} onClick={() => openTab('shop')}>
+            <GameIcon name="ui-gem" size={34} />
             <div>
-              <span className="res-label">골드 (+{formatNum(stats.totalRentPerSec)}/초)</span>
-              <span className="res-val" style={{ color: '#fde047' }}>{formatNum(state.gold)}</span>
+              <span className="res-label">다이아</span>
+              <span className="res-val" style={{ color: '#9be8ff' }}>{formatNum(state.gems)}</span>
             </div>
-          </div>
-          <div className="res-chip">
-            <GameIcon name="ui-gem" size={26} />
+          </button>
+          <div className="res-chip power" role="group" aria-label={`전투력 ${formatNum(stats.atk)}`}>
+            <GameIcon name="ui-power" size={34} />
             <div>
-              <span className="res-label">보석</span>
-              <span className="res-val" style={{ color: '#a5f3fc' }}>{formatNum(state.gems)}</span>
-            </div>
-          </div>
-          <div className="res-chip wide-only">
-            <Swords size={19} color="#fb7185" />
-            <div>
-              <span className="res-label">공격력</span>
+              <span className="res-label">전투력</span>
               <span className="res-val" style={{ color: '#fda4af' }}>{formatNum(stats.atk)}</span>
-            </div>
-          </div>
-          <div className="res-chip wide-only">
-            <Heart size={19} color="#4ade80" />
-            <div>
-              <span className="res-label">최대 HP</span>
-              <span className="res-val" style={{ color: '#86efac' }}>{formatNum(stats.maxHp)}</span>
             </div>
           </div>
         </div>
 
         <div className="header-actions">
-          <button className="icon-btn" onClick={() => setRankingOpen(true)} aria-label="건물주 랭킹">
+          <button className="icon-btn rank-open" onClick={() => setRankingOpen(true)} aria-label="건물주 랭킹">
             <Trophy size={16} color="#facc15" /> <span className="wide-only">랭킹</span>
             {state.dispatch && state.dispatch.endsAt <= Date.now() && <span className="tab-dot">!</span>}
           </button>
-          <button className="icon-btn" onClick={() => actions.toggle('muted')} aria-label={state.muted ? '효과음 켜기' : '효과음 끄기'}>
-            {state.muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+          <button className="icon-btn" onClick={() => setSettingsOpen(true)} aria-label="설정">
+            <Settings size={18} /> <span className="wide-only">설정</span>
           </button>
         </div>
       </header>
@@ -174,25 +216,34 @@ export function App() {
             {view === 'town' && <TownMap state={state} stats={stats} actions={actions} slot={slot} onFight={watchFight} />}
             {view === 'battle' && (
               <div className="canvas-wrap">
-                <BattleCanvas snapshotRef={snapshotRef} />
+                <BattleCanvas snapshotRef={snapshotRef} settings={state.settings} />
                 <div className="zone-overlay-top">
-                  <div className="zone-badge">
+                  <button className="zone-badge" aria-haspopup="dialog" onClick={() => setMapOpen(true)}>
                     <div className="zone-title">
-                      {difficultyName(state.difficulty)} {zone.id + 1}구역 · {zone.name}
+                      {dungeon ? `${dungeon.name} ${hud.run!.floor}층` : `${difficultyName(state.difficulty)} ${zone.id + 1}구역 · ${zone.name}`} <ChevronDown size={14} />
                     </div>
                     <div className="zone-sub">
                       {hud.special
-                        ? hud.special === 'raid' ? '건물 탈환 전투!' : '균열 보스전!'
+                        ? hud.run ? `전투 ${hud.run.wave} / ${DUNGEON_WAVES}${hud.enemyIsBoss ? ' · 던전 보스전!' : ''}` : SPECIAL_TEXT[hud.special].sub
                         : hud.enemyIsBoss
                         ? '구역 보스전!'
                         : `스테이지 ${state.stageInZone} / ${lastStage(state.difficulty)} · ${nextStage(state) === state.stageInZone ? '반복 사냥 중' : `처치 ${hud.stageKills} / ${KILLS_PER_STAGE}`}`}
                     </div>
-                  </div>
-                  {!hud.special && (
+                  </button>
+                  {hud.special ? (
+                    <button className="btn-outline leave-btn" onClick={actions.leaveFight}>
+                      나가기
+                    </button>
+                  ) : (
                     <div className="boss-buttons">
                       {state.bossFailed && (
                         <button className="boss-btn" onClick={actions.retryBoss}>
                           <Swords size={15} /> 보스 재도전
+                        </button>
+                      )}
+                      {trialReady(state) && (
+                        <button className="boss-btn trial" onClick={actions.startTrial}>
+                          <Award size={15} /> 승급 심사
                         </button>
                       )}
                       {state.raid && (
@@ -204,16 +255,17 @@ export function App() {
                   )}
                 </div>
                 {/* A fresh key replays the entrance for every new zone, difficulty and boss */}
-                <div key={`${state.difficulty}-${zone.id}-${hud.enemyIsBoss}-${hud.special}`} className={`zone-intro ${hud.enemyIsBoss ? 'boss' : ''}`} aria-hidden="true">
-                  <small>{hud.special ? (hud.special === 'raid' ? '습격대장 등장' : '균열 보스 등장') : hud.enemyIsBoss ? '구역 보스 등장' : `${difficultyName(state.difficulty)} · ${zone.id + 1}구역`}</small>
-                  <b>{hud.enemyIsBoss ? hud.enemyName : zone.name}</b>
+                <div key={`${state.difficulty}-${zone.id}-${hud.enemyIsBoss}-${hud.special}-${hud.run?.floor}`} className={`zone-intro ${hud.enemyIsBoss ? 'boss' : ''}`} aria-hidden="true">
+                  <small>{dungeon ? (hud.enemyIsBoss ? '던전 보스 등장' : '던전 입장') : hud.special ? SPECIAL_TEXT[hud.special].intro : hud.enemyIsBoss ? '구역 보스 등장' : `${difficultyName(state.difficulty)} · ${zone.id + 1}구역`}</small>
+                  <b>{hud.enemyIsBoss ? hud.enemyName : dungeon ? `${dungeon.name} ${hud.run!.floor}층` : zone.name}</b>
                 </div>
                 <div className="buff-overlay">
-                  {buffTimers.goldRush > 0 && <span className="badge badge-gold">수익 2배 {Math.ceil(buffTimers.goldRush)}초</span>}
+                  {buffTimers.goldRush > 0 && <span className="badge badge-gold">수익 2배 {clock(buffTimers.goldRush)}</span>}
                   {buffTimers.blessing > 0 && <span className="badge badge-match">각성 {Math.ceil(buffTimers.blessing)}초</span>}
-                  {buffTimers.elixir > 0 && <span className="badge badge-synergy">보스 피해 +50% {Math.ceil(buffTimers.elixir)}초</span>}
-                  {buffTimers.food > 0 && <span className="badge badge-match">회복 2배 {Math.ceil(buffTimers.food)}초</span>}
-                  {buffTimers.frenzy > 0 && <span className="badge badge-synergy">광폭화 {Math.ceil(buffTimers.frenzy)}초</span>}
+                  {buffTimers.elixir > 0 && <span className="badge badge-synergy">보스 피해 +50% {clock(buffTimers.elixir)}</span>}
+                  {buffTimers.food > 0 && <span className="badge badge-match">회복 2배 {clock(buffTimers.food)}</span>}
+                  {buffTimers.frenzy > 0 && <span className="badge badge-synergy">광폭화 {clock(buffTimers.frenzy)}</span>}
+                  {buffTimers.study > 0 && <span className="badge badge-match">경험치 2배 {clock(buffTimers.study)}</span>}
                 </div>
                 <PotionButtons state={state} actions={actions} />
                 <BoxPrizeCard state={state} prize={prize} actions={actions} />
@@ -295,10 +347,10 @@ export function App() {
                 <div className="controls">
                   <div className="hustle-row">
                     <button
-                      className={`auto-toggle ${state.shop.monthlyPass && state.autoSkill ? 'active' : ''}`}
-                      aria-pressed={state.shop.monthlyPass && state.autoSkill}
+                      className={`auto-toggle ${monthly && state.autoSkill ? 'active' : ''}`}
+                      aria-pressed={monthly && state.autoSkill}
                       onClick={() => {
-                        if (!state.shop.monthlyPass) {
+                        if (!monthly) {
                           actions.toggle('autoSkill');
                           setActiveTab('shop');
                           setMenuOpen(true);
@@ -306,12 +358,12 @@ export function App() {
                         }
                         actions.toggle('autoSkill');
                       }}
-                      title={state.shop.monthlyPass ? '자동 스킬 켜기/끄기' : '건물주 편의 정액권 보유 시 해금'}
+                      title={monthly ? '자동 스킬 켜기/끄기' : '건물주 편의 정액권 보유 시 해금'}
                     >
-                      {state.shop.monthlyPass ? <Zap size={15} /> : <Lock size={14} />}
+                      {monthly ? <Zap size={15} /> : <Lock size={14} />}
                       자동 스킬{' '}
                       <span className="wide-only">
-                        {!state.shop.monthlyPass ? '(정액권)' : state.autoSkill ? '켜짐' : '꺼짐'}
+                        {!monthly ? '(정액권)' : state.autoSkill ? '켜짐' : '꺼짐'}
                       </span>
                     </button>
                     <BoxButton state={state} actions={actions} />
@@ -373,7 +425,7 @@ export function App() {
             </div>
             <div className="tab-content" key={activeTab}>
               {activeTab === 'quests' && <QuestPanel state={state} actions={actions} />}
-              {activeTab === 'hero' && <HeroPanel state={state} stats={stats} actions={actions} />}
+              {activeTab === 'hero' && <HeroPanel state={state} stats={stats} actions={actions} onFight={watchFight} />}
               {activeTab === 'gear' && <GearPanel state={state} actions={actions} />}
               {activeTab === 'npcs' && (
                 <NpcGuildPanel
@@ -385,7 +437,7 @@ export function App() {
                   onAssignNpc={actions.assignNpc}
                 />
               )}
-              {activeTab === 'adventure' && <AdventurePanel state={state} actions={actions} onFight={watchFight} />}
+              {activeTab === 'dungeon' && <DungeonPanel state={state} actions={actions} onFight={watchFight} />}
               {activeTab === 'relics' && <RelicPanel state={state} actions={actions} />}
               {activeTab === 'shop' && <ShopPanel state={state} stats={stats} actions={actions} />}
             </div>
@@ -454,6 +506,42 @@ export function App() {
         )}
       </div>
 
+      {rankOpen && <RankModal state={state} stats={stats} onClose={() => setRankOpen(false)} />}
+      {settingsOpen && <SettingsModal state={state} stats={stats} actions={actions} onClose={() => setSettingsOpen(false)} />}
+
+      {tutorial && !offline && (
+        <TutorialOverlay
+          key={tutorial.id}
+          tutorial={tutorial}
+          onPlace={showPlace}
+          onDone={closeTutorial}
+          onSkipAll={() => {
+            actions.setSettings({ tutorial: false });
+            closeTutorial();
+          }}
+        />
+      )}
+
+      {mapOpen && (
+        <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && setMapOpen(false)}>
+          <div className="modal-box map-box" role="dialog" aria-modal="true" aria-label="모험" onKeyDown={(e) => e.key === 'Escape' && setMapOpen(false)}>
+            <div className="row-between map-head">
+              <h2>모험</h2>
+              <button className="icon-btn" aria-label="모험 닫기" autoFocus onClick={() => setMapOpen(false)}>
+                <X size={20} />
+              </button>
+            </div>
+            <AdventurePanel
+              state={state}
+              onSelectZone={(id) => {
+                actions.selectZone(id);
+                setMapOpen(false);
+              }}
+            />
+          </div>
+        </div>
+      )}
+
       {rankingOpen && (
         <RankingModal
           state={state}
@@ -463,10 +551,26 @@ export function App() {
         />
       )}
 
+      {heroClass && state.classTier > seenTier && (
+        <div className="modal-backdrop">
+          <div className="modal-box promotion" role="dialog" aria-modal="true" aria-label={`${heroTitle} 승급`}>
+            <img src={art.classArt(heroClass.id, state.classTier)} alt="" />
+            <small>승급 심사 통과 · {state.classTier + 1}단계</small>
+            <h2 style={{ color: heroClass.color }}>{heroTitle}</h2>
+            <p>
+              직업 능력이 {CLASS_TIER_MULT[seenTier]}배에서 <b>{CLASS_TIER_MULT[state.classTier]}배</b>로 커졌습니다!
+            </p>
+            <button className="btn-gold" autoFocus onClick={() => setSeenTier(state.classTier)}>
+              확인
+            </button>
+          </div>
+        </div>
+      )}
+
       {offline && (
         <div className="modal-backdrop">
           <div className="modal-box offline-box" role="dialog" aria-modal="true" aria-label="자리를 비운 동안의 보상">
-            <h2>돌아오셨군요, {rank.name}님!</h2>
+            <h2>돌아오셨군요, {state.nickname}님!</h2>
             <p>
               {Math.floor(offline.seconds / 3600) > 0 && `${Math.floor(offline.seconds / 3600)}시간 `}
               {Math.floor((offline.seconds % 3600) / 60)}분 동안 {zone.id + 1}구역 스테이지 {Math.min(lastStage(state.difficulty), state.stageInZone)}에서 계속 사냥했습니다. (최대 8시간)

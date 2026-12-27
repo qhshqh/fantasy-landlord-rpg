@@ -60,9 +60,10 @@ export function glow(c: Ctx, x: number, y: number, radius: number, color: string
 
 export function label(c: Ctx, text: string, x: number, y: number, color: string, size: number) {
   c.textAlign = 'center';
-  c.font = `${Math.round(size * 1.2)}px "Do Hyeon", "Noto Sans KR", sans-serif`;
+  c.font = `900 ${Math.round(size * 1.08)}px "Noto Sans KR", sans-serif`;
   c.strokeStyle = ink;
-  c.lineWidth = 4.5;
+  c.lineWidth = 5;
+  c.lineJoin = 'round';
   c.strokeText(text,x,y);
   c.fillStyle = color;
   c.fillText(text,x,y);

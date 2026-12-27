@@ -161,6 +161,26 @@ test('every building has three own trades of three races', () => {
   }
 });
 
+test('guild members open through hard, never more than the open buildings can seat', () => {
+  const home = (id: string) => BUILDINGS.find((b) => b.id === id)!;
+  for (const n of NPCS) assert.ok(n.unlockZone >= home(n.preferredBuilding).unlockZone, `${n.name} would have nowhere to work`);
+  const openAt = (world: number) => NPCS.filter((n) => n.unlockZone <= world).length;
+  const seats = (world: number) => BUILDINGS.filter((b) => b.unlockZone <= world).reduce((sum, b) => sum + b.maxSlots, 0);
+  for (let world = 0; world < 18; world++) {
+    assert.ok(openAt(world) <= seats(world), `world ${world}`);
+    assert.ok(NPCS.some((n) => n.unlockZone === world), `somebody new in world ${world}`);
+  }
+  assert.deepEqual([5, 11, 17].map(openAt), [17, 29, 42]);
+  assert.equal(new Set(NPCS.map((n) => n.name)).size, NPCS.length);
+});
+
+test('a contract only brings members whose world is open', () => {
+  const s = rpg.migrateSave(createInitialState());
+  assert.ok(rpg.contractPool(s).length === 3 && rpg.contractPool(s).every((n) => n.unlockZone === 0));
+  const hired = { ...s, npcs: Object.fromEntries(NPCS.map((n) => [n.id, { ...s.npcs[n.id], recruited: n.unlockZone === 0, level: 1 }])) };
+  assert.deepEqual(rpg.contractPool(hired).map((n) => n.id), ['leo', 'luna', 'mina'], 'then it trains those already hired');
+});
+
 test('older and damaged saves load with sound town data', () => {
   const old = rpg.migrateSave({ gold: 1, buildings: { shanty: { level: 3, assignedNpcIds: [] } } as never });
   assert.deepEqual([old.gateBoxes, old.raid, old.dispatch, old.rankPoints], [D.START_BOXES, null, null, 0]);
@@ -178,4 +198,18 @@ test('older and damaged saves load with sound town data', () => {
   assert.deepEqual([broken.gateBoxes, broken.boxItem, broken.raid, broken.harvest, broken.dispatch], [0, null, null, {}, null]);
   assert.deepEqual(broken.consumables, createInitialState().consumables);
   assert.ok(Number.isFinite(rent(broken).totalRentPerSec));
+});
+
+test('gems bring a team home at once, for more than the trip can pay in gems', () => {
+  const base = rpg.migrateSave(createInitialState());
+  const s: SaveState = { ...base, gems: 100, npcs: { ...base.npcs, leo: { ...base.npcs.leo, recruited: true } } };
+  assert.equal(E.rushDispatch(s, NOW), null, 'nobody is away');
+  const sent = E.sendDispatch(s, 'r1', ['leo'], NOW);
+  const full = E.rushCost(sent, NOW);
+  assert.deepEqual([full, E.rushCost(sent, NOW + HOUR), E.rushCost(sent, NOW + 2 * HOUR)], [40, 20, 0]);
+  assert.equal(E.rushDispatch({ ...sent, gems: full - 1 }, NOW), null);
+  const home = E.rushDispatch(sent, NOW)!;
+  assert.equal(home.gems, 60);
+  const best = E.claimDispatch(home, NOW, () => 0)!;
+  assert.ok(best.report.won && best.report.gems < full);
 });

@@ -1,179 +1,247 @@
-import type { Rarity } from '../types/game';
+import type { WeaponKind } from '../data/heroRig';
+import type { ClassId, Rarity } from '../types/game';
 
+export type Track = 'town' | 'battle' | 'boss';
+export type SkillSound = 'slash' | 'meteor' | 'blessing' | 'frenzy';
+
+/** Where a track repeats: tools/audio leaves LEAD seconds of the loop before and after it. */
+const LEAD = 0.1;
+const LOOP_SEC: Record<Track, number> = { town: (24 * 4 * 60) / 84, battle: 60, boss: 51.2 };
+const FADE_SEC = 1.2;
+/** Blows closer together than this would only blur. */
+const HIT_GAP_SEC = 0.06;
+/** A button stays quiet when what it did already made a sound. */
+const TAP_QUIET_SEC = 0.08;
+const SILENCE = 0.002;
+
+const numbered = (name: string, count: number) => Array.from({ length: count }, (_, i) => `${name}-${i + 1}`);
+/** Takes of one sound; a random one is played each time. */
+const TAKES = {
+  'hit-sword': 3, 'hit-axe': 3, 'hit-dagger': 3, 'hit-staff': 3,
+  'crit-sword': 2, 'crit-axe': 2, 'crit-dagger': 2, 'crit-staff': 2,
+  hurt: 2, coin: 3,
+} as const;
+const SINGLES = [
+  'slam', 'kill', 'thunder', 'defeat', 'warning', 'victory', 'reward', 'upgrade', 'levelUp', 'loot', 'tap',
+  'skill-slash', 'skill-meteor', 'skill-blessing', 'skill-frenzy',
+  'ult-knight', 'ult-berserker', 'ult-mage', 'ult-shadow',
+  'summon-charge', 'summon-burst', 'reveal-common', 'reveal-rare', 'reveal-epic', 'reveal-legendary',
+] as const;
+type SoundName = keyof typeof TAKES | (typeof SINGLES)[number];
+
+export const SOUND_FILES: string[] = [...Object.entries(TAKES).flatMap(([name, count]) => numbered(name, count)), ...SINGLES];
+export const TRACK_FILES = (Object.keys(LOOP_SEC) as Track[]).map((t) => `bgm-${t}`);
+
+interface Clip {
+  buffer: AudioBuffer;
+  start: number; // seconds of silence the mp3 format adds in front
+}
+interface Playing {
+  track: Track;
+  source: AudioBufferSourceNode;
+  gain: GainNode;
+  from: number; // context time at which the loop would have begun
+}
+
+const lead = (buffer: AudioBuffer): number => {
+  const [l, r] = [buffer.getChannelData(0), buffer.getChannelData(buffer.numberOfChannels - 1)];
+  const first = l.findIndex((v, i) => Math.abs(v) > SILENCE || Math.abs(r[i]) > SILENCE);
+  return Math.max(0, first) / buffer.sampleRate;
+};
+
+/** Plays the recorded effects and music. Silent until the first touch, as browsers demand. */
 class SoundManager {
   private ctx: AudioContext | null = null;
-  public muted = false;
+  private effects: GainNode | null = null;
+  private music: GainNode | null = null;
+  private clips = new Map<string, Clip>();
+  private tracks = new Map<Track, Promise<AudioBuffer>>();
+  private positions: Partial<Record<Track, number>> = {};
+  private playing: Playing | null = null;
+  private wanted: Track | null = null;
+  private charge: AudioBufferSourceNode | null = null;
+  private lastHit = 0;
+  private lastSound = 0;
+  private effectLevel = 1;
+  private musicLevel = 0;
 
-  private ensureCtx(): AudioContext | null {
-    if (this.muted) return null;
-    if (!this.ctx && typeof window !== 'undefined') {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (AudioCtx) {
-        this.ctx = new AudioCtx();
+  setLevels(effects: number, music: number) {
+    this.effectLevel = effects;
+    this.musicLevel = music;
+    if (!this.ctx) return;
+    this.effects!.gain.setTargetAtTime(effects, this.ctx.currentTime, 0.02);
+    this.music!.gain.setTargetAtTime(music, this.ctx.currentTime, 0.05);
+    this.followScene();
+  }
+
+  /** Call from a touch, click or key press. */
+  unlock() {
+    if (!this.ctx) this.open();
+    if (this.ctx && this.ctx.state !== 'running') this.ctx.resume().catch((err) => console.error(err));
+  }
+
+  sleep(hidden: boolean) {
+    if (!this.ctx) return;
+    (hidden ? this.ctx.suspend() : this.ctx.resume()).catch((err) => console.error(err));
+  }
+
+  private open() {
+    const ctx = new AudioContext();
+    this.ctx = ctx;
+    // Many blows at once are held down instead of crackling
+    const limiter = new DynamicsCompressorNode(ctx, { threshold: -8, knee: 6, ratio: 12, attack: 0.002, release: 0.12 });
+    limiter.connect(ctx.destination);
+    this.effects = new GainNode(ctx, { gain: this.effectLevel });
+    this.music = new GainNode(ctx, { gain: this.musicLevel });
+    this.effects.connect(limiter);
+    this.music.connect(limiter);
+    void Promise.all(
+      SOUND_FILES.map(async (name) => {
+        const buffer = await this.fetch(name);
+        this.clips.set(name, { buffer, start: lead(buffer) });
+      })
+    ).catch((err) => console.error(err));
+    this.followScene();
+  }
+
+  private async fetch(name: string): Promise<AudioBuffer> {
+    const res = await fetch(`${import.meta.env.BASE_URL}audio/${name}.mp3`);
+    if (!res.ok) throw new Error(`${name}.mp3: ${res.status}`);
+    return this.ctx!.decodeAudioData(await res.arrayBuffer());
+  }
+
+  private play(name: SoundName, gain = 1, vary = 0): AudioBufferSourceNode | null {
+    const takes = TAKES[name as keyof typeof TAKES];
+    const clip = this.clips.get(takes ? `${name}-${1 + Math.floor(Math.random() * takes)}` : name);
+    const ctx = this.ctx;
+    if (!clip || !ctx || ctx.state !== 'running' || this.effectLevel === 0) return null;
+    const source = new AudioBufferSourceNode(ctx, { buffer: clip.buffer, playbackRate: 1 + (Math.random() * 2 - 1) * vary });
+    source.connect(new GainNode(ctx, { gain })).connect(this.effects!);
+    source.start(0, clip.start);
+    return source;
+  }
+  /** Sounds that answer something the player did or won. */
+  private announce(name: SoundName, gain = 1, vary = 0) {
+    this.lastSound = this.ctx?.currentTime ?? 0;
+    return this.play(name, gain, vary);
+  }
+
+  /* ---------- music ---------- */
+  scene(track: Track) {
+    this.wanted = track;
+    this.followScene();
+  }
+
+  private followScene() {
+    const ctx = this.ctx;
+    const next = this.musicLevel > 0 ? this.wanted : null;
+    if (!ctx || (this.playing?.track ?? null) === next) return;
+    if (this.playing) this.fadeOut(this.playing);
+    this.playing = null;
+    if (!next) return;
+    if (!this.tracks.has(next)) this.tracks.set(next, this.fetch(`bgm-${next}`));
+    this.tracks.get(next)!.then(
+      (buffer) => {
+        // The scene may have changed while the track was loading
+        if (this.wanted === next && this.musicLevel > 0 && !this.playing) this.startTrack(next, buffer);
+      },
+      (err) => {
+        this.tracks.delete(next);
+        console.error(err);
       }
-    }
-    if (this.ctx && this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
-    }
-    return this.ctx;
+    );
   }
 
-  private playTone(
-    freq: number,
-    endFreq: number,
-    duration: number,
-    type: OscillatorType = 'triangle',
-    gainVal = 0.08,
-    delay = 0
-  ) {
-    const ctx = this.ensureCtx();
-    if (!ctx) return;
-    const now = ctx.currentTime + delay;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, now);
-    osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
-    gain.gain.setValueAtTime(gainVal, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + duration);
+  private startTrack(track: Track, buffer: AudioBuffer) {
+    const ctx = this.ctx!;
+    const length = LOOP_SEC[track];
+    // A boss always enters with the opening; the others go on where they were
+    const position = track === 'boss' ? 0 : (this.positions[track] ?? 0);
+    const source = new AudioBufferSourceNode(ctx, { buffer, loop: true, loopStart: LEAD, loopEnd: LEAD + length });
+    const gain = new GainNode(ctx, { gain: 0 });
+    gain.gain.linearRampToValueAtTime(1, ctx.currentTime + (track === 'boss' ? 0.15 : FADE_SEC));
+    source.connect(gain).connect(this.music!);
+    source.start(0, LEAD + position);
+    this.playing = { track, source, gain, from: ctx.currentTime - position };
   }
 
-  /** Filtered noise sweeping from one pitch to another: wind while it rises, an explosion while it falls. */
-  private playNoise(from: number, to: number, duration: number, gainVal: number, rising = false): AudioNode | null {
-    const ctx = this.ensureCtx();
-    if (!ctx) return null;
-    const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * duration), ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-    const now = ctx.currentTime;
-    const source = ctx.createBufferSource();
-    const filter = ctx.createBiquadFilter();
-    const gain = ctx.createGain();
-    source.buffer = buffer;
-    filter.type = 'bandpass';
-    filter.Q.value = 1.2;
-    filter.frequency.setValueAtTime(from, now);
-    filter.frequency.exponentialRampToValueAtTime(to, now + duration);
-    gain.gain.setValueAtTime(rising ? 0.001 : gainVal, now);
-    gain.gain.exponentialRampToValueAtTime(rising ? gainVal : 0.001, now + duration);
-    source.connect(filter).connect(gain).connect(ctx.destination);
-    source.start(now);
-    return gain;
+  private fadeOut({ track, source, gain, from }: Playing) {
+    const now = this.ctx!.currentTime;
+    this.positions[track] = (now - from) % LOOP_SEC[track];
+    gain.gain.cancelScheduledValues(now);
+    gain.gain.setTargetAtTime(0, now, FADE_SEC / 4);
+    source.stop(now + FADE_SEC * 1.5);
   }
 
-  private charge: AudioNode[] = [];
-
-  /** Light gathering: wind and a chord that climb together until the burst. */
-  summonCharge(seconds: number) {
-    this.stopSummon();
-    const ctx = this.ensureCtx();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    const swell = ctx.createGain();
-    swell.gain.setValueAtTime(0.001, now);
-    swell.gain.exponentialRampToValueAtTime(0.07, now + seconds);
-    swell.connect(ctx.destination);
-    for (const freq of [110, 164.8, 220, 329.6]) {
-      const osc = ctx.createOscillator();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(freq, now);
-      osc.frequency.exponentialRampToValueAtTime(freq * 3, now + seconds);
-      osc.connect(swell);
-      osc.start(now);
-      osc.stop(now + seconds);
-    }
-    const wind = this.playNoise(300, 5000, seconds, 0.12, true);
-    this.charge = wind ? [swell, wind] : [swell];
+  /* ---------- battle ---------- */
+  hit(weapon: WeaponKind, crit = false, gain = 1) {
+    const now = this.ctx?.currentTime ?? 0;
+    if (!crit && now - this.lastHit < HIT_GAP_SEC) return;
+    this.lastHit = now;
+    this.play(crit ? `crit-${weapon}` : `hit-${weapon}`, gain, 0.05);
   }
-
-  stopSummon() {
-    this.charge.forEach((node) => node.disconnect());
-    this.charge = [];
+  hurt(heavy: boolean) {
+    this.play(heavy ? 'slam' : 'hurt', 1, 0.06);
   }
-
-  summonBurst() {
-    this.stopSummon();
-    this.playTone(150, 32, 0.7, 'sine', 0.24);
-    this.playNoise(4000, 160, 0.6, 0.2);
-    [1046, 1568, 2093].forEach((n, i) => this.playTone(n, n, 0.6, 'sine', 0.035, 0.04 + i * 0.05));
+  kill() {
+    this.play('kill', 1, 0.08);
   }
-
-  /** The better the relic, the longer and fuller its fanfare. */
-  reveal(rarity: Rarity) {
-    if (rarity === 'common') {
-      this.playTone(700, 900, 0.09, 'triangle', 0.06);
-      return;
-    }
-    if (rarity === 'rare') {
-      [784, 1175].forEach((n, i) => this.playTone(n, n * 1.01, 0.22, 'triangle', 0.07, i * 0.07));
-      return;
-    }
-    const grand = rarity === 'legendary';
-    const notes = grand ? [523, 659, 784, 1046, 1318, 1568, 2093] : [587, 740, 880, 1175];
-    this.playTone(grand ? 110 : 160, 40, grand ? 0.9 : 0.4, 'sine', 0.2);
-    this.playNoise(grand ? 6000 : 3000, 300, grand ? 0.9 : 0.4, 0.1);
-    notes.forEach((n, i) => this.playTone(n, n * 1.005, grand ? 0.75 : 0.4, 'triangle', 0.07, i * 0.075));
-    if (grand) [523, 659, 784].forEach((n) => this.playTone(n, n, 1.3, 'sine', 0.06, 0.55));
+  thunder() {
+    this.play('thunder', 0.8, 0.06);
   }
-
-  coin() {
-    this.playTone(980, 1480, 0.09, 'sine', 0.06);
-    this.playTone(1320, 1760, 0.11, 'sine', 0.05, 0.05);
+  skill(kind: SkillSound) {
+    this.announce(`skill-${kind}`, 1, 0.02);
   }
-
-  hit(crit = false) {
-    if (crit) {
-      this.playTone(320, 90, 0.14, 'sawtooth', 0.09);
-      this.playTone(760, 1200, 0.1, 'triangle', 0.06, 0.03);
-    } else {
-      this.playTone(210, 80, 0.08, 'triangle', 0.05);
-    }
+  ultimate(id: ClassId) {
+    this.announce(`ult-${id}`);
   }
-
-  skill(kind: 'slash' | 'meteor' | 'blessing' | 'frenzy') {
-    if (kind === 'slash') {
-      this.playTone(620, 190, 0.18, 'sawtooth', 0.09);
-      this.playTone(1100, 1600, 0.14, 'sine', 0.06, 0.05);
-    } else if (kind === 'meteor') {
-      this.playTone(240, 48, 0.35, 'sawtooth', 0.11);
-      this.playTone(160, 40, 0.4, 'square', 0.06, 0.08);
-    } else if (kind === 'blessing') {
-      this.playTone(523, 659, 0.16, 'sine', 0.07, 0);
-      this.playTone(659, 784, 0.18, 'sine', 0.07, 0.09);
-      this.playTone(784, 1046, 0.25, 'sine', 0.08, 0.18);
-    } else {
-      this.playTone(440, 880, 0.15, 'triangle', 0.08, 0);
-      this.playTone(554, 1108, 0.15, 'triangle', 0.08, 0.08);
-      this.playTone(659, 1318, 0.22, 'sawtooth', 0.07, 0.16);
-    }
+  defeat() {
+    this.play('defeat');
   }
-
-  upgrade() {
-    this.playTone(523, 659, 0.1, 'triangle', 0.07, 0);
-    this.playTone(659, 1046, 0.16, 'triangle', 0.08, 0.08);
-  }
-
-  levelUp() {
-    [523, 784, 1046, 1568].forEach((n, i) => this.playTone(n, n * 1.03, 0.2, 'sine', 0.08, i * 0.07));
-  }
-
-  loot() {
-    [880, 1175, 1760].forEach((n, i) => this.playTone(n, n * 1.05, 0.16, 'triangle', 0.07, i * 0.06));
-  }
-
-  /** Two falling horn notes: raiders or a special boss are here. */
+  /** Raiders or a special boss are here. */
   bossWarning() {
-    [392, 294, 392, 294].forEach((n, i) => this.playTone(n, n * 0.94, 0.24, 'sawtooth', 0.06, i * 0.17));
+    this.announce('warning');
   }
   bossVictory() {
-    const notes = [523, 659, 784, 1046];
-    notes.forEach((n, i) => {
-      this.playTone(n, n * 1.02, 0.22, 'triangle', 0.09, i * 0.11);
-    });
+    this.announce('victory');
+  }
+
+  /* ---------- rewards and menus ---------- */
+  tap() {
+    if ((this.ctx?.currentTime ?? 0) - this.lastSound > TAP_QUIET_SEC) this.play('tap', 1, 0.04);
+  }
+  coin() {
+    this.announce('coin', 1, 0.05);
+  }
+  reward() {
+    this.announce('reward');
+  }
+  upgrade() {
+    this.announce('upgrade', 1, 0.03);
+  }
+  levelUp() {
+    this.announce('levelUp');
+  }
+  loot() {
+    this.announce('loot');
+  }
+
+  /* ---------- summoning ---------- */
+  summonCharge() {
+    this.stopSummon();
+    this.charge = this.announce('summon-charge');
+  }
+  stopSummon() {
+    this.charge?.stop();
+    this.charge = null;
+  }
+  summonBurst() {
+    this.stopSummon();
+    this.announce('summon-burst');
+  }
+  /** The better the relic, the longer and fuller its fanfare. */
+  reveal(rarity: Rarity) {
+    this.announce(`reveal-${rarity}`);
   }
 }
 

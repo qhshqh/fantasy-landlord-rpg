@@ -4,6 +4,8 @@ import './index.css'
 import './mobile.css'
 import './summon.css'
 import './estate.css'
+import './dungeon.css'
+import './polish.css'
 import App from './App.tsx'
 
 createRoot(document.getElementById('root')!).render(

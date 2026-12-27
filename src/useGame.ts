@@ -4,30 +4,38 @@ import {
   createInitialState,
   FANTASY_EVENTS,
   NPCS,
+  RANKS,
   RARITY_META,
   SKILLS,
   ZONES,
 } from './data/gameData';
 import { AUTO_BOX_SEC, RAID_AWAY_SEC, RAID_GAP_RANDOM_SEC, RAID_GAP_SEC, RARITY_POWER, SHARDS_PER_DRAW } from './data/estateData';
-import { estateActions } from './estateActions';
+import { DUNGEON_WAVES } from './data/dungeonData';
+import { GEM_PACKS, GROWTH_PASSES, growthGems, MONTHLY_DAILY_GEMS, MONTHLY_DAYS, MONTHLY_GEMS, type Good } from './data/shopData';
+import { estateActions, rewardText } from './estateActions';
+import { dungeonDef, dungeonFoe, winDungeon } from './utils/dungeon';
+import { encodeSave, loadSave } from './utils/saveCode';
+import { rankReached } from './utils/rank';
+import { buyGems, buyGood, buyMonthly, claimMonthly, passClaims } from './utils/shop';
 import {
   BOUNTY_GEMS,
   CHEST_GEMS,
   CLASS_CHANGE_GEMS,
   CLASS_LEVELS,
+  CLASS_TIER_MULT,
   CLASSES,
   difficultyName,
   MAX_SKILL_LEVEL,
   OFFLINE_MAX_SEC,
   PARTY_MAX,
   QUESTS,
-  RELIC_DRAW10_GEMS,
-  RELIC_DRAW_GEMS,
+  relicDrawCost,
   RELICS,
   rollRelic,
   SKILL_DMG_PER_LEVEL,
   STAT_POINTS_PER_LEVEL,
   STAT_RESET_GEMS,
+  LEGENDS,
 } from './data/rpgData';
 import type {
   AdBoostKind,
@@ -40,8 +48,10 @@ import type {
   Goal,
   HeroStat,
   Item,
+  RelicId,
   RelicPullResult,
   SaveState,
+  Settings,
   SkillId,
 } from './types/game';
 import type { BoxPrize, FightReward } from './utils/estate';
@@ -50,6 +60,7 @@ import {
   computeDerivedStats,
   bulkCost,
   formatNum,
+  hasMonthlyPass,
   getBuildingCost,
   getBuildingUnlockedSlots,
   getEquipCost,
@@ -59,6 +70,7 @@ import {
 } from './utils/format';
 import {
   addGold,
+  addRent,
   addItem,
   autoSkills,
   bossStage,
@@ -66,7 +78,6 @@ import {
   claimAchievement,
   claimBounty,
   claimQuest,
-  classTier,
   gearLook,
   itemName,
   createEnemy,
@@ -82,19 +93,24 @@ import {
   mainQuestReward,
   migrateSave,
   nextStage,
+  promote,
   retreatStage,
   offlineReward,
   rollItem,
   sellItems,
   stageProgress,
+  trialReady,
   nextDifficulty,
+  worldName,
   worldPower,
-  xpNeeded,
+  contractPool,
 } from './utils/rpg';
 import type { Enemy, OfflineReward } from './utils/rpg';
+import { WEAPON_KIND, type WeaponKind } from './data/heroRig';
 import { sfx } from './utils/sound';
 
 const SAVE_KEY = 'crown_and_coin_fantasy_rpg_v1';
+const PREVIOUS_KEY = `${SAVE_KEY}_previous`;
 const NO_BUFFS = { blessing: false, goldRush: false, frenzy: false };
 const HERO_X = 236;
 const ENEMY_X = 465;
@@ -105,6 +121,8 @@ const HEAVY_MULT = 1.85;
 const ENRAGE_MULT = 1.4;
 const PHOENIX_COOLDOWN = 60;
 const ALLY_ATTACK_SEC = 1.6;
+/** What a guild member's blow sounds like. */
+const ALLY_WEAPON: Record<'melee' | 'ranged' | 'magic', WeaponKind> = { melee: 'sword', ranged: 'dagger', magic: 'staff' };
 /** When in each round the i-th guild member strikes. */
 const allyTurn = (i: number) => (ALLY_ATTACK_SEC * (i + 1)) / PARTY_MAX;
 const BOSS_FIRST_GEMS = 10;
@@ -114,7 +132,7 @@ const EVENT_FIRST_SEC = 300;
 const EVENT_GAP_SEC = 480; // visitors come every 8-12 minutes
 const EVENT_GAP_RANDOM_SEC = 240;
 
-type Timers = { blessing: number; goldRush: number; frenzy: number; elixir: number; food: number };
+type Timers = { blessing: number; goldRush: number; frenzy: number; elixir: number; food: number; study: number };
 type Cooldowns = Record<SkillId, number>;
 
 const zeroCooldowns = (): Cooldowns => ({
@@ -133,7 +151,7 @@ function loadGame(): { state: SaveState; offline: OfflineReward | null } {
   const raw = localStorage.getItem(SAVE_KEY);
   if (!raw) return { state: migrateSave(createInitialState()), offline: null };
   try {
-    const state = migrateSave(JSON.parse(raw) as Partial<SaveState>);
+    const state = loadSave(JSON.parse(raw) as Partial<SaveState>);
     const offline = offlineReward(state, computeDerivedStats(state, NO_BUFFS), Date.now());
     return { state: offline ? raidWhileAway(gainXp(addGold(state, offline.gold), offline.xp), offline.seconds) : state, offline };
   } catch (err) {
@@ -149,7 +167,7 @@ export function useGame() {
   const [state, setState] = useState<SaveState>(initial.state);
   const [offline, setOffline] = useState<OfflineReward | null>(initial.offline);
   const [cooldowns, setCooldowns] = useState<Cooldowns>(zeroCooldowns);
-  const [buffTimers, setBuffTimers] = useState<Timers>({ blessing: 0, goldRush: 0, frenzy: 0, elixir: 0, food: 0 });
+  const [buffTimers, setBuffTimers] = useState<Timers>({ blessing: 0, goldRush: 0, frenzy: 0, elixir: 0, food: 0, study: 0 });
   const [logs, setLogs] = useState([{ id: 0, text: '여정을 시작합니다! 퀘스트 탭을 보면 다음 할 일을 알 수 있어요.' }]);
   const [activeEvent, setActiveEvent] = useState<FantasyEventDef | null>(null);
   const [loot, setLoot] = useState<Item | null>(null);
@@ -164,9 +182,10 @@ export function useGame() {
   const frenzyOn = buffTimers.frenzy > 0;
   const elixirOn = buffTimers.elixir > 0;
   const foodOn = buffTimers.food > 0;
+  const studyOn = buffTimers.study > 0;
   const stats = useMemo(
-    () => computeDerivedStats(state, { blessing: blessingOn, goldRush: goldRushOn, frenzy: frenzyOn, elixir: elixirOn, food: foodOn, trend }),
-    [state, blessingOn, goldRushOn, frenzyOn, elixirOn, foodOn, trend]
+    () => computeDerivedStats(state, { blessing: blessingOn, goldRush: goldRushOn, frenzy: frenzyOn, elixir: elixirOn, food: foodOn, study: studyOn, trend }),
+    [state, blessingOn, goldRushOn, frenzyOn, elixirOn, foodOn, studyOn, trend]
   );
 
   // The refs are the live game; React state is the copy the UI shows.
@@ -189,6 +208,7 @@ export function useGame() {
     enemyIsBoss: firstEnemy.isBoss,
     enemyIsElite: firstEnemy.elite !== null,
     special: firstEnemy.special,
+    run: firstEnemy.run,
     enemyWeak: firstEnemy.def.weak,
     enemyKey: firstEnemy.def.name,
     charging: false,
@@ -212,6 +232,7 @@ export function useGame() {
     enemyNext: 9,
     enemyHurtAnim: 0,
     zoneId: state.currentZone,
+    dungeon: null,
     stageInZone: state.stageInZone,
     rankIndex: stats.rankIndex,
     enemyElite: firstEnemy.elite,
@@ -221,7 +242,7 @@ export function useGame() {
     enemySpawnAnim: 1,
     frenzyActive: false,
     heroClass: state.heroClass,
-    heroTier: classTier(state.heroLevel),
+    heroTier: state.classTier,
     gear: {},
     shake: 0,
     difficulty: state.difficulty,
@@ -232,6 +253,9 @@ export function useGame() {
     vfx: [],
   }));
   const snapshotRef = useRef(firstSnapshot);
+
+  /** Another save has taken this one's place and the page is about to reload. */
+  const replaced = useRef(false);
 
   /** When the screen was turned off or the game left, else null. */
   const awaySince = useRef<number | null>(null);
@@ -270,6 +294,10 @@ export function useGame() {
     []
   );
 
+  const buzz = useCallback((ms: number) => {
+    if (stateRef.current.settings.vibrate) navigator.vibrate?.(ms);
+  }, []);
+
   /** The only way game state changes. Level-ups are celebrated here, wherever the XP came from. */
   const update = useCallback(
     (fn: (s: SaveState) => SaveState) => {
@@ -285,14 +313,8 @@ export function useGame() {
       spawnVfx('levelup', HERO_X, 245, '#fde047', 1);
       spawnText(HERO_X, 170, `LEVEL UP! Lv.${after.heroLevel}`, '#fde047', 22);
       pushLog(`🎊 레벨 ${after.heroLevel} 달성! 능력치 +${gained * STAT_POINTS_PER_LEVEL}, 스킬 포인트 +${gained}`);
-      const nextClass = CLASS_LEVELS.find((l) => before.heroLevel < l && after.heroLevel >= l);
-      if (nextClass) {
-        pushLog(
-          after.heroClass
-            ? `⚜️ [${CLASSES[after.heroClass].tierNames[classTier(after.heroLevel)]}](으)로 승급했습니다! 직업 능력이 강해집니다.`
-            : '⚜️ 전직할 수 있습니다! 영웅 탭에서 직업을 고르세요.'
-        );
-      }
+      if (trialReady(after) && !trialReady(before)) pushLog('⚜️ 승급 심사를 볼 수 있습니다! 심사관을 쓰러뜨리면 승급합니다.');
+      else if (!after.heroClass && before.heroLevel < CLASS_LEVELS[0] && after.heroLevel >= CLASS_LEVELS[0]) pushLog('⚜️ 전직할 수 있습니다! 영웅 탭에서 직업을 고르세요.');
     },
     [pushLog, spawnText, spawnVfx]
   );
@@ -350,7 +372,7 @@ export function useGame() {
         const { gold, gems, boxes, item } = won.reward;
         update(() => won.state);
         setLoot(item);
-        const parts = [gold > 0 && `+${formatNum(gold)}G`, `보석 +${gems}`, boxes > 0 && `전리품 상자 +${boxes}`, itemName(item, won.state.heroClass)];
+        const parts = [gold > 0 && `+${formatNum(gold)}G`, `다이아 +${gems}`, boxes > 0 && `전리품 상자 +${boxes}`, itemName(item, won.state.heroClass)];
         pushLog(`🏆 ${title} ${parts.filter(Boolean).join(' · ')}`);
       }
       spawnEnemy();
@@ -371,9 +393,10 @@ export function useGame() {
     const gems = foe.special ? 0 : foe.isBoss ? (firstBossKill ? BOSS_FIRST_GEMS : 1) : foe.elite && Math.random() < ELITE_GEM_CHANCE ? 1 : 0;
 
     spawnText(468, 195, `${midas ? '미다스! ' : ''}+${formatNum(gold)}G`, '#facc15', midas ? 22 : 18);
-    if (gems > 0) spawnText(490, 170, `보석 +${gems}`, '#67e8f9', 17);
+    if (gems > 0) spawnText(490, 170, `다이아 +${gems}`, '#67e8f9', 17);
     if (boxes > 0) spawnText(440, 150, `전리품 상자 +${boxes}`, '#7dd3fc', 16);
     spawnVfx('coin', 468, 225, '#facc15', 0.6);
+    sfx.kill();
     spawnVfx('death', ENEMY_X, 245, foe.def.color, foe.isBoss ? 1 : 0.55);
 
     update((cur) =>
@@ -390,10 +413,37 @@ export function useGame() {
         xp
       )
     );
+    if (foe.run) {
+      const { id, floor, wave } = foe.run;
+      if (wave < DUNGEON_WAVES) {
+        enemyRef.current = dungeonFoe({ id, floor, wave: wave + 1 });
+        snapshotRef.current.enemySpawnAnim = 1;
+        b.enemyTimer = 0;
+        if (enemyRef.current.isBoss) sfx.bossWarning();
+        return;
+      }
+      const won = winDungeon(stateRef.current, id, floor, Date.now());
+      if (won) {
+        update(() => won.state);
+        pushLog(`🏆 [${dungeonDef(id).name}] ${floor}층 정복! ${rewardText(won.reward)}`);
+      }
+      sfx.bossVictory();
+      snapshotRef.current.shake = 1;
+      spawnEnemy();
+      return;
+    }
     if (foe.special) {
       sfx.bossVictory();
       snapshotRef.current.shake = 1;
-      if (foe.special === 'raid') winSpecial(winRaid(stateRef.current, Date.now()), '건물 탈환 성공!');
+      if (foe.special === 'trial') {
+        update(promote);
+        const { heroClass, classTier } = stateRef.current;
+        const title = CLASSES[heroClass!].tierNames[classTier];
+        spawnVfx('levelup', HERO_X, 245, CLASSES[heroClass!].color, 1.4);
+        spawnText(HERO_X, 150, `승급! ${title}`, '#fde047', 26);
+        pushLog(`⚜️ 승급 심사 통과! [${title}](으)로 승급했습니다! 직업 능력 ${CLASS_TIER_MULT[classTier]}배`);
+        spawnEnemy();
+      } else if (foe.special === 'raid') winSpecial(winRaid(stateRef.current, Date.now()), '건물 탈환 성공!');
       else winSpecial(winGate(stateRef.current), '균열 보스 격파!');
       return;
     }
@@ -435,7 +485,7 @@ export function useGame() {
   }, [findItem, goTo, pushLog, spawnEnemy, spawnText, spawnVfx, update, winSpecial]);
 
   const hitEnemy = useCallback(
-    (raw: number, opts: { skill?: SkillId; crit?: boolean; label?: string; color?: string } = {}) => {
+    (raw: number, opts: { skill?: SkillId; crit?: boolean; label?: string; color?: string } = {}): boolean => {
       const st = statsRef.current;
       const foe = enemyRef.current;
       const isCrit = opts.crit || Math.random() * 100 < st.critRate;
@@ -458,6 +508,7 @@ export function useGame() {
         pushLog(`😡 [${foe.name}]이(가) 분노했습니다! 공격이 더 아파집니다.`);
       }
       if (foe.hp <= 0) onEnemyDefeated();
+      return isCrit;
     },
     [onEnemyDefeated, pushLog, spawnText]
   );
@@ -495,30 +546,30 @@ export function useGame() {
 
       if (id === 'golden_slash') {
         sfx.skill('slash');
-        spawnVfx('slash', 458, 242, '#facc15', 0.42);
+        spawnVfx('slash', 420, 242, '#facc15', 0.55);
         stealGold(Math.max(1, Math.floor(enemyRef.current.gold * 0.5 * st.goldGainMult)));
         hitEnemy(power * 2.8, { skill: id, label: '황금일격 ' });
       } else if (id === 'crimson_meteor') {
         sfx.skill('meteor');
-        spawnVfx('meteor', ENEMY_X, 245, '#ef4444', 0.55);
+        spawnVfx('meteor', ENEMY_X, 245, '#ef4444', 0.85);
         burn(4, power * 0.3);
         hitEnemy(power * 5, { skill: id, label: '운석 ' });
       } else if (id === 'lords_blessing') {
         sfx.skill('blessing');
-        spawnVfx('blessing', HERO_X, 245, '#34d399', 0.55);
+        spawnVfx('blessing', HERO_X, 245, '#34d399', 1);
         healHero(Math.floor(st.maxHp * (0.45 + (level - 1) * 0.01)));
         buffsRef.current = { ...buffsRef.current, blessing: 6 + (level - 1) * 0.2 };
         setBuffTimers(buffsRef.current);
       } else if (id === 'allied_frenzy') {
         sfx.skill('frenzy');
-        spawnVfx('frenzy', 468, 242, '#c084fc', 0.6);
+        spawnVfx('frenzy', ENEMY_X, 235, '#c084fc', 0.8);
         snapshotRef.current.allyNpcs.forEach((a) => {
           a.attackAnim = 1;
         });
         hitEnemy(power * (2.2 + goalValue(s, 'recruited') * 0.95), { skill: id, label: '길드협공 ' });
       } else if (s.heroClass) {
-        sfx.skill(s.heroClass === 'mage' ? 'meteor' : 'slash');
-        spawnVfx(`ult_${s.heroClass}`, ENEMY_X, 245, CLASSES[s.heroClass].color, 0.95);
+        sfx.ultimate(s.heroClass);
+        spawnVfx(`ult_${s.heroClass}`, ENEMY_X, 245, CLASSES[s.heroClass].color, 1.2);
         snapshotRef.current.shake = 1;
         if (s.heroClass === 'knight') {
           healHero(Math.floor(st.maxHp * 0.3));
@@ -546,12 +597,14 @@ export function useGame() {
       b.phoenixCd = PHOENIX_COOLDOWN;
       snap.heroHp = maxHp * 0.5;
       spawnVfx('levelup', HERO_X, 245, '#fb923c', 1);
-      pushLog('🔥 불사조의 왕관이 당신을 되살렸습니다!');
+      sfx.skill('blessing');
+      pushLog(`🔥 [${LEGENDS.helm.name}]의 힘으로 되살아났습니다!`);
       return;
     }
     snap.heroHp = maxHp;
+    sfx.defeat();
     if (foe.special) {
-      pushLog(`🛡️ [${foe.name}]에게 밀려났습니다. 힘을 키워 다시 도전하세요!${foe.special === 'gate' ? ' (열쇠는 그대로 있습니다)' : ''}`);
+      pushLog(`🛡️ [${foe.name}]에게 밀려났습니다. 힘을 키워 다시 도전하세요!${foe.special === 'gate' ? ' (열쇠는 그대로 있습니다)' : foe.run ? ' (입장 횟수는 그대로입니다)' : ''}`);
       spawnEnemy();
     } else if (foe.isBoss) {
       pushLog(`🛡️ 보스 [${foe.name}]에게 밀려 후퇴했습니다. 몬스터를 잡으며 힘을 키운 뒤 [보스 재도전]을 누르세요!`);
@@ -573,7 +626,11 @@ export function useGame() {
       const taken = Math.max(1, Math.floor(foe.atk * (heavy ? HEAVY_MULT : 1) * (foe.enraged ? ENRAGE_MULT : 1)));
       snap.heroHp = Math.max(0, snap.heroHp - taken);
       snap.heroHurtAnim = 1;
-      if (heavy) snap.shake = 1;
+      sfx.hurt(heavy);
+      if (heavy) {
+        snap.shake = 1;
+        buzz(60);
+      }
       spawnText(HERO_X, 212, `${heavy ? '강공격! ' : ''}-${formatNum(taken)}`, '#fb7185', heavy ? 20 : 14);
       if (snap.heroHp <= 0) {
         heroFalls();
@@ -583,12 +640,8 @@ export function useGame() {
         hitEnemy(st.atk * 1.2, { label: '가시 ', color: '#a3e635' });
       }
     },
-    [heroFalls, hitEnemy, spawnText]
+    [heroFalls, hitEnemy, spawnText, buzz]
   );
-
-  useEffect(() => {
-    sfx.muted = state.muted;
-  }, [state.muted]);
 
   useEffect(() => {
     if (!loot) return;
@@ -600,6 +653,7 @@ export function useGame() {
   useEffect(() => {
     let failed = false;
     const save = () => {
+      if (replaced.current) return;
       try {
         localStorage.setItem(SAVE_KEY, JSON.stringify({ ...stateRef.current, lastSeen: awaySince.current ?? Date.now() }));
         failed = false;
@@ -679,7 +733,7 @@ export function useGame() {
       const st = statsRef.current;
       const s = stateRef.current;
 
-      if (s.shop.monthlyPass && s.autoSkill) {
+      if (s.autoSkill && hasMonthlyPass(s)) {
         const ready = autoSkills(s).find(
           (k) => cooldownsRef.current[k.id] <= 0 && !(k.id === 'lords_blessing' && snap.heroHp > st.maxHp * 0.72)
         );
@@ -695,12 +749,12 @@ export function useGame() {
       if (b.atkTimer >= 1) {
         b.atkTimer -= 1;
         snap.heroAttackAnim = 1;
-        spawnVfx('hit', 455, 240, '#f8fafc', 0.22);
-        sfx.hit();
+        spawnVfx('hit', 455, 240, '#f8fafc', 0.26);
         if (st.powers.includes('vampire')) healHero(st.maxHp * 0.02, false);
-        hitEnemy(st.atk);
+        sfx.hit(WEAPON_KIND[s.heroClass ?? 'novice'], hitEnemy(st.atk));
         if (st.powers.includes('thunder') && Math.random() < 0.2) {
-          spawnVfx('thunder', ENEMY_X, 245, '#fde047', 0.4);
+          spawnVfx('thunder', ENEMY_X, 245, '#fde047', 0.5);
+          sfx.thunder();
           hitEnemy(st.atk * 1.5, { label: '벼락 ', color: '#fef08a' });
         }
       }
@@ -712,6 +766,7 @@ export function useGame() {
         const turn = allyTurn(i);
         if (before < turn && b.allyTimer >= turn) {
           ally.attackAnim = 1;
+          sfx.hit(ALLY_WEAPON[ally.role], false, 0.4);
           const level = s.npcs[ally.id]?.level ?? 1;
           const share = ally.role === 'melee' ? 0.35 : ally.role === 'ranged' ? 0.3 : 0.2;
           if (ally.role === 'magic') healHero(st.maxHp * 0.03, false);
@@ -765,11 +820,12 @@ export function useGame() {
         enemyEnraged: foe.enraged,
         enemyBurning: foe.burnTime > 0,
         zoneId: s.currentZone,
+        dungeon: foe.run?.id ?? null,
         stageInZone: s.stageInZone,
         difficulty: s.difficulty,
         rankIndex: st.rankIndex,
         heroClass: s.heroClass,
-        heroTier: classTier(s.heroLevel),
+        heroTier: s.classTier,
         gear: gearLook(s.equipped),
         blessingActive: buffsRef.current.blessing > 0,
         frenzyActive: buffsRef.current.frenzy > 0,
@@ -798,6 +854,7 @@ export function useGame() {
         enemyIsBoss: foe.isBoss,
         enemyIsElite: foe.elite !== null,
         special: foe.special,
+        run: foe.run,
         enemyWeak: foe.def.weak,
         enemyKey: foe.def.name,
         charging: foe.charge > 0,
@@ -811,12 +868,12 @@ export function useGame() {
       const now = Date.now();
       const reward = offlineReward({ ...s, lastSeen: since }, st, now);
       if (!reward) {
-        update((cur) => addGold(cur, (st.totalRentPerSec * Math.max(0, now - since)) / 1000));
+        update((cur) => addRent(cur, (st.totalRentPerSec * Math.max(0, now - since)) / 1000));
         return;
       }
-      update((cur) => raidWhileAway(gainXp(addGold(cur, reward.gold), reward.xp), reward.seconds));
+      update((cur) => raidWhileAway(gainXp(addRent(addGold(cur, reward.gold - reward.rent), reward.rent), reward.xp), reward.seconds));
       setOffline((cur) =>
-        cur ? { seconds: cur.seconds + reward.seconds, gold: cur.gold + reward.gold, xp: cur.xp + reward.xp } : reward
+        cur ? { seconds: cur.seconds + reward.seconds, gold: cur.gold + reward.gold, rent: cur.rent + reward.rent, xp: cur.xp + reward.xp } : reward
       );
     };
 
@@ -853,7 +910,13 @@ export function useGame() {
         if (rentGold > 0) {
           const gold = rentGold;
           rentGold = 0;
-          update((s) => addGold(s, gold));
+          update((s) => addRent(s, gold));
+        }
+        const rank = rankReached(stateRef.current, st.atk);
+        if (rank > stateRef.current.rank) {
+          update((s) => ({ ...s, rank }));
+          sfx.bossVictory();
+          pushLog(`🏅 승급! 이제 [${RANKS[rank].name}]입니다!`);
         }
         flushUi(uiAccum);
         uiAccum = 0;
@@ -874,7 +937,7 @@ export function useGame() {
 
       b.boxTimer -= dt;
       const box = stateRef.current;
-      if (box.autoBox && box.shop.monthlyPass && b.boxTimer <= 0 && (box.gateBoxes > 0 || box.boxItem)) {
+      if (box.autoBox && hasMonthlyPass(box) && b.boxTimer <= 0 && (box.gateBoxes > 0 || box.boxItem)) {
         b.boxTimer = AUTO_BOX_SEC;
         const opened = box.boxItem ? { state: box, prize: { kind: 'item' as const, item: box.boxItem } } : openBox(box);
         update(() => (opened.state.boxItem ? settleBox(opened.state, autoChoice(opened.state, opened.state.boxItem)) : opened.state));
@@ -908,6 +971,10 @@ export function useGame() {
 
   const actions = {
     ...estate,
+    /** Walks out of a special fight; nothing is spent and the hunt goes on. */
+    leaveFight() {
+      if (enemyRef.current.special) spawnEnemy();
+    },
     castSkill,
     closeLoot: () => setLoot(null),
     closeOffline: () => setOffline(null),
@@ -916,16 +983,40 @@ export function useGame() {
       const extraGold = offline.gold;
       const extraXp = offline.xp;
       update((s) => gainXp(addGold(s, extraGold), extraXp));
-      sfx.bossVictory();
+      sfx.reward();
       pushLog(`🎁 부재중 보상 2배 수령 완료! 추가 +${formatNum(extraGold)}G, +${formatNum(extraXp)} EXP`);
       setOffline(null);
     },
     toggle: (key: 'muted' | 'autoSkill' | 'autoAdvance') => {
-      if (key === 'autoSkill' && !stateRef.current.shop.monthlyPass) {
+      if (key === 'autoSkill' && !hasMonthlyPass(stateRef.current)) {
         pushLog('🔒 자동 스킬은 [건물주 편의 정액권] 보유 시 사용할 수 있습니다! 상점 탭을 확인하세요.');
         return;
       }
       update((s) => ({ ...s, [key]: !s[key] }));
+    },
+
+    setSettings: (patch: Partial<Settings>) => update((s) => ({ ...s, settings: { ...s.settings, ...patch } })),
+    finishTutorial: (id: string) => update((s) => ({ ...s, tutorials: [...s.tutorials, id] })),
+    replayTutorials: () => update((s) => ({ ...s, tutorials: [], settings: { ...s.settings, tutorial: true } })),
+
+    saveCode: () => encodeSave(stateRef.current),
+    /** Starts over from another save, or from nothing. The current one is kept so the player can come back to it. */
+    replaceSave(next: SaveState | null) {
+      localStorage.setItem(PREVIOUS_KEY, JSON.stringify({ ...stateRef.current, lastSeen: Date.now() }));
+      if (next) localStorage.setItem(SAVE_KEY, JSON.stringify({ ...next, lastSeen: Date.now() }));
+      else localStorage.removeItem(SAVE_KEY);
+      replaced.current = true;
+      location.reload();
+    },
+    /** The save that was replaced last, if any. */
+    previousSave(): SaveState | null {
+      try {
+        const raw = localStorage.getItem(PREVIOUS_KEY);
+        return raw ? loadSave(JSON.parse(raw) as Partial<SaveState>) : null;
+      } catch (err) {
+        console.error(err);
+        return null;
+      }
     },
 
     setNickname(name: string) {
@@ -943,7 +1034,7 @@ export function useGame() {
         const combatStat =
           (b.atkPct ?? 0) * 2 +
           (b.bossDmgPct ?? 0) * 1.5 +
-          (b.critRate ?? 0) * 3 +
+          (b.critRate ?? 0) * 120 +
           (b.critDmg ?? 0) * 0.8 +
           (b.skillDmgPct ?? 0) * 1.2 +
           (b.atkSpeedPct ?? 0) * 1.6 +
@@ -1045,7 +1136,7 @@ export function useGame() {
         return;
       }
       update((cur) => ({ ...cur, buildings: nextBuildings, npcs: nextNpcs }));
-      sfx.bossVictory();
+      sfx.reward();
       const bName = BUILDINGS.find((b) => b.id === targetId)!.name;
       pushLog(`🏰 [${bName}] 길드원 ${added}명 자동 배치 완료! (천직 ${prefAdded}명 · 기존 천직 길드원 유지)`);
     },
@@ -1066,32 +1157,30 @@ export function useGame() {
       if (kind === 'goldRush' || kind === 'frenzy') {
         addBuff(kind, 600);
       }
-      sfx.bossVictory();
+      sfx.reward();
       const msg =
         kind === 'goldRush'
           ? '💰 황금 러시 10분 발동! 모든 골드·월세 수익 2배!'
           : kind === 'frenzy'
             ? '🔥 전투 광폭화 10분 발동! 공격력 +45% · 공속 +35%!'
-            : '💎 무료 보석 +20개 획득!';
+            : '💎 무료 다이아 +20개 획득!';
       pushLog(msg);
     },
 
     buyBmPack(pack: BmPackId) {
-      const s = stateRef.current;
-      if (s.shop[pack]) return;
-      sfx.bossVictory();
+      if (pack === 'monthlyPass') {
+        const next = buyMonthly(stateRef.current, Date.now());
+        if (!next) return;
+        update(() => next);
+        sfx.reward();
+        pushLog(`⚡ [건물주 편의 정액권] ${MONTHLY_DAYS}일 이용 시작! 던전 입장 +1회 · 자동 스킬 · 다이아 +${MONTHLY_GEMS}`);
+        return;
+      }
+      if (stateRef.current.shop[pack]) return;
+      sfx.reward();
       if (pack === 'adFree') {
         update((cur) => ({ ...cur, gems: cur.gems + 100, shop: { ...cur.shop, adFree: true } }));
-        pushLog('👑 [광고 제거 영구 패스] 활성화! 모든 광고 보상 즉시 수령 + 영구 월세 +15% + 보석 100개!');
-      } else if (pack === 'monthlyPass') {
-        const today = new Date().toISOString().slice(0, 10);
-        update((cur) => ({
-          ...cur,
-          gems: cur.gems + 120,
-          autoSkill: true,
-          shop: { ...cur.shop, monthlyPass: true, lastMonthlyGemDay: today },
-        }));
-        pushLog('⚡ [건물주 편의 정액권] 활성화! 자동 스킬 해금 + 즉시 보석 120개 + 매일 보석 30개 + 월세 +10%!');
+        pushLog('👑 [광고 제거 영구 패스] 활성화! 모든 광고 보상 즉시 수령 + 영구 월세 +15% + 다이아 100개!');
       } else if (pack === 'starterPack') {
         const bonusGold = Math.max(3000, Math.floor(statsRef.current.totalRentPerSec * 120));
         update((cur) => ({
@@ -1099,67 +1188,83 @@ export function useGame() {
           gems: cur.gems + 300,
           shop: { ...cur.shop, starterPack: true },
         }));
-        pushLog(`🎁 [초보 건물주 스타터 팩] 수령! 보석 +300 · +${formatNum(bonusGold)}G · 영구 공격력 +20%!`);
-      } else if (pack === 'growthPass') {
-        update((cur) => ({ ...cur, gems: cur.gems + 150, shop: { ...cur.shop, growthPass: true } }));
-        pushLog('📜 [건물주 성장 패스] 해금! 구역 보스 처치 단계별 프리미엄 보상을 수령하세요!');
+        pushLog(`🎁 [초보 건물주 스타터 팩] 수령! 다이아 +300 · +${formatNum(bonusGold)}G · 영구 공격력 +20%!`);
       }
     },
 
-    claimMonthlyGems() {
-      const today = new Date().toISOString().slice(0, 10);
+    buyGrowthPass(difficulty: number) {
       const s = stateRef.current;
-      if (!s.shop.monthlyPass || s.shop.lastMonthlyGemDay === today) return;
+      if (s.shop.growthPasses.includes(difficulty) || difficulty > s.difficulty) return;
+      sfx.reward();
       update((cur) => ({
         ...cur,
-        gems: cur.gems + 30,
-        shop: { ...cur.shop, lastMonthlyGemDay: today },
+        gems: cur.gems + GROWTH_PASSES[difficulty].gems,
+        shop: { ...cur.shop, growthPasses: [...cur.shop.growthPasses, difficulty] },
       }));
-      sfx.coin();
-      pushLog('💎 [건물주 편의 정액권] 오늘의 보석 +30개 수령!');
+      pushLog(`📜 [${difficultyName(difficulty)} 성장 패스] 해금! 다이아 +${GROWTH_PASSES[difficulty].gems}. 구역 보스를 이길 때마다 보상을 받으세요!`);
     },
 
-    claimGrowthTier(zoneId: number) {
+    buyGood(good: Good) {
+      const next = buyGood(stateRef.current, good, Date.now());
+      if (!next) return;
+      update(() => next);
+      sfx.coin();
+      pushLog(`🛍️ [${good.name}] ${good.cost > 0 ? '구매 완료!' : `${good.desc} 수령!`}`);
+    },
+
+    /** shortcut: hands the gems over without a payment, connect the store's billing and its receipt check before release. */
+    buyGems(id: number) {
+      const pack = GEM_PACKS.find((p) => p.id === id)!;
+      const { state: next, gems } = buyGems(stateRef.current, pack);
+      update(() => next);
+      sfx.reward();
+      pushLog(`💎 [${pack.name}] 다이아 +${formatNum(gems)}`);
+    },
+
+    claimMonthlyGems() {
+      const next = claimMonthly(stateRef.current, Date.now());
+      if (!next) return;
+      update(() => next);
+      sfx.coin();
+      pushLog(`💎 [건물주 편의 정액권] 오늘의 다이아 +${MONTHLY_DAILY_GEMS}개 수령!`);
+    },
+
+    claimGrowthTier(world: number) {
       const s = stateRef.current;
-      if (!s.shop.growthPass) return;
-      if (!s.bossesDefeated.includes(zoneId) && s.difficulty === 0) return;
-      if (s.shop.growthClaimed.includes(zoneId)) return;
-      const gemReward = 60 + zoneId * 25;
+      if (!passClaims(s, Math.floor(world / ZONES.length)).includes(world)) return;
+      const gemReward = growthGems(world);
       update((cur) => ({
         ...cur,
         gems: cur.gems + gemReward,
-        shop: { ...cur.shop, growthClaimed: [...cur.shop.growthClaimed, zoneId] },
+        shop: { ...cur.shop, growthClaimed: [...cur.shop.growthClaimed, world] },
       }));
-      findItem(rollItem(worldPower(s.difficulty, Math.max(s.maxUnlockedZone, zoneId)), 'chest'));
-      sfx.bossVictory();
-      pushLog(`👑 성장 패스 ${zoneId + 1}구역 보상 수령! 보석 +${gemReward} & 고급 장비 지급!`);
+      findItem(rollItem(worldPower(s.difficulty, s.maxUnlockedZone), 'chest'));
+      sfx.reward();
+      pushLog(`👑 성장 패스 [${worldName(world)}] 보상 수령! 다이아 +${gemReward} & 고급 장비 지급!`);
     },
 
     /** Paid with gems, or with the contract pieces that buildings make. */
     summonNpcContract(withPieces = false) {
       const s = stateRef.current;
       const COST = withPieces ? 0 : 40;
-      if (s.gems < COST || NPCS.every((n) => s.npcs[n.id].level >= getNpcMaxLevel(n))) return;
+      const pool = contractPool(s);
+      if (s.gems < COST || pool.length === 0) return;
       if (withPieces && !estate.takeContractPieces()) return;
-      const lockedPool = NPCS.filter((n) => !s.npcs[n.id].recruited);
-      if (lockedPool.length > 0) {
-        const pick = lockedPool[Math.floor(Math.random() * lockedPool.length)];
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      if (!s.npcs[pick.id].recruited) {
         buy('gems', COST, (cur) => ({
           ...cur,
           npcs: { ...cur.npcs, [pick.id]: { ...cur.npcs[pick.id], recruited: true, level: 1 } },
           party: cur.party.length < PARTY_MAX ? [...cur.party, pick.id] : cur.party,
         }));
-        sfx.bossVictory();
+        sfx.reveal(pick.rarity);
         pushLog(`✨ [다종족 계약 소환] ${pick.name} (${pick.title}) 영입 성공!`);
       } else {
-        const growing = NPCS.filter((n) => s.npcs[n.id].level < getNpcMaxLevel(n));
-        if (growing.length === 0) return;
-        const pick = growing[Math.floor(Math.random() * growing.length)];
         buy('gems', COST, (cur) => ({
           ...cur,
           npcs: { ...cur.npcs, [pick.id]: { ...cur.npcs[pick.id], level: cur.npcs[pick.id].level + 1 } },
         }));
-        sfx.bossVictory();
+        sfx.reveal(pick.rarity);
         pushLog(`✨ [다종족 계약 소환] ${pick.name} 강화 성공! (Lv.${s.npcs[pick.id].level + 1})`);
       }
     },
@@ -1299,12 +1404,17 @@ export function useGame() {
       if (!buy('gems', s.heroClass ? CLASS_CHANGE_GEMS : 0, (cur) => ({ ...cur, heroClass: id }))) return;
       sfx.levelUp();
       spawnVfx('levelup', HERO_X, 245, CLASSES[id].color, 1);
-      pushLog(`⚜️ [${CLASSES[id].tierNames[classTier(s.heroLevel)]}]의 길을 걷기 시작했습니다! 궁극기 [${CLASSES[id].ultName}] 습득!`);
+      pushLog(`⚜️ [${CLASSES[id].tierNames[s.classTier]}]의 길을 걷기 시작했습니다! 궁극기 [${CLASSES[id].ultName}] 습득!`);
     },
 
-    drawRelics(count: 1 | 10, withShards = false): RelicPullResult[] {
-      const cost = withShards ? 0 : count === 10 ? RELIC_DRAW10_GEMS : RELIC_DRAW_GEMS;
+    setWishRelic: (wishRelic: RelicId) => update((s) => ({ ...s, wishRelic })),
+    /** The limited summon costs a little more and favours the picked legendary. */
+    drawRelics(count: 1 | 10, kind: 'normal' | 'shards' | 'limited' = 'normal'): RelicPullResult[] {
+      const withShards = kind === 'shards';
+      const cost = withShards ? 0 : relicDrawCost(count, kind === 'limited');
       const s = stateRef.current;
+      const wish = kind === 'limited' ? s.wishRelic : null;
+      if (kind === 'limited' && !wish) return [];
       if (s.gems < cost || (withShards && s.consumables.relicShard < SHARDS_PER_DRAW)) return [];
       const nextRelics = { ...s.relics };
       const results: RelicPullResult[] = [];
@@ -1313,7 +1423,7 @@ export function useGame() {
       for (let i = 0; i < count; i++) {
         // 10-pull guarantees at least 1 Rare+ on the last pull
         const minRarity = count === 10 && i === count - 1 ? 'rare' : 'common';
-        const id = rollRelic(nextRelics, minRarity);
+        const id = rollRelic(nextRelics, minRarity, Math.random, wish);
         if (!id) {
           refundGems += 5;
           results.push({ id: 'seal', prevLevel: RELICS.seal.max, newLevel: RELICS.seal.max, refunded: true });
@@ -1333,7 +1443,7 @@ export function useGame() {
       const newCount = results.filter((r) => !r.refunded && r.prevLevel === 0).length;
       const upCount = results.filter((r) => !r.refunded && r.prevLevel > 0).length;
       pushLog(
-        `🔮 아티팩트 ${count}회 소환! 신규 ${newCount}종 · 중복 강화 ${upCount}회${refundGems > 0 ? ` (만렙 환급 +${refundGems}보석)` : ''}`
+        `🔮 아티팩트 ${wish ? '한정 ' : ''}${count}회 소환! 신규 ${newCount}종 · 중복 강화 ${upCount}회${refundGems > 0 ? ` (만렙 환급 +${refundGems}다이아)` : ''}`
       );
       return results;
     },
@@ -1348,7 +1458,7 @@ export function useGame() {
       const s = stateRef.current;
       const { state: next, item } = claimQuest(s);
       if (next === s) return;
-      sfx.bossVictory();
+      sfx.reward();
       update(() => next);
       pushLog(`📜 퀘스트 [${QUESTS[s.questIndex].title}] 완료! +${formatNum(mainQuestReward(s).gold)}G${item ? ` · ${itemName(item, s.heroClass)}` : ''}`);
       if (item) setLoot(item);
@@ -1357,7 +1467,7 @@ export function useGame() {
       const reward = bountyReward(stateRef.current);
       update((s) => claimBounty(s, goal, BOUNTY_GEMS));
       sfx.coin();
-      pushLog(`📋 의뢰 완료! +${formatNum(reward.gold)}G, 보석 +${BOUNTY_GEMS}`);
+      pushLog(`📋 의뢰 완료! +${formatNum(reward.gold)}G, 다이아 +${BOUNTY_GEMS}`);
     },
     claimAchievement(id: Goal) {
       update((s) => claimAchievement(s, id));
@@ -1367,7 +1477,7 @@ export function useGame() {
     chooseEvent(index: 0 | 1) {
       if (!activeEvent) return;
       const c = activeEvent.choices[index];
-      sfx.bossVictory();
+      sfx.reward();
       setActiveEvent(null);
       pushLog(`🎉 [${activeEvent.title}] ${c.effectText}`);
       if (c.goldMult) {
@@ -1375,7 +1485,6 @@ export function useGame() {
         update((s) => addGold(s, bonus));
       }
       if (c.gems) update((s) => ({ ...s, gems: s.gems + c.gems! }));
-      if (c.xpPct) update((s) => gainXp(s, xpNeeded(s.heroLevel) * c.xpPct!));
       if (c.healPct) healHero(stats.maxHp * c.healPct);
       if (c.item) {
         const s = stateRef.current;

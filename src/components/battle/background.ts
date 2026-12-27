@@ -10,7 +10,7 @@ export function background(c: Ctx, s: Scene, t: number, cam: Camera): void {
   const cover = () => c.fillRect(cam.x - 10, cam.y - 10, cam.w + 20, cam.h + 20);
   c.fillStyle = '#12131d';
   cover();
-  const img = image(art.zone(s.zoneId));
+  const img = image(s.dungeon ? art.dungeon(s.dungeon) : art.zone(s.zoneId));
   if (img) {
     // 16 spare units hide the edges while the camera shakes
     const height = Math.max(448, cam.h + 32);

@@ -8,7 +8,7 @@ import type { BuildingId, DerivedStats, LeaseId, SaveState } from '../types/game
 import type { GameActions } from '../useGame';
 import { formatNum, getBuildingCost, getBuildingUnlockedSlots, getNpcMaxLevel, getNpcUpgradeCost, npcBonusText } from '../utils/format';
 import { harvestReady, isAway, trendOf } from '../utils/estate';
-import { classTier, gearLook, isContentUnlocked, worldName } from '../utils/rpg';
+import { gearLook, isContentUnlocked, worldName } from '../utils/rpg';
 import { GameIcon } from './GameIcon';
 import { HeroFigure } from './HeroFigure';
 import { LevelButtons } from './LevelButtons';
@@ -26,13 +26,13 @@ interface SheetProps {
 export const BuildingSheet: React.FC<SheetProps & { id: BuildingId; stats: DerivedStats; slot: number; onFight: () => void }> = ({ id, state, stats, actions, onPick, slot, onFight }) => {
   const b = BUILDINGS.find((x) => x.id === id)!;
   const own = state.buildings[id];
-  const open = isContentUnlocked(state, b.unlockZone);
+  const open = own.level > 0 || isContentUnlocked(state, b.unlockZone);
   const cost = getBuildingCost(id, own.level);
   const synergy = stats.buildingSynergies[id];
   const slots = getBuildingUnlockedSlots(id, own.level);
   const trend = trendOf(slot);
   const made = PRODUCE[id];
-  const product = made.item === 'gems' ? { name: '보석', icon: 'ui-gem', desc: '바로 쓰는 보석' } : CONSUMABLES[made.item];
+  const product = made.item === 'gems' ? { name: '다이아', icon: 'ui-gem', desc: '바로 쓰는 다이아' } : CONSUMABLES[made.item];
   const ready = harvestReady(state, id, Date.now());
   const lease = own.lease ?? 'stable';
   const free = NPCS.filter((n) => state.npcs[n.id].recruited && state.npcs[n.id].assignedBuilding !== id && !isAway(state, n.id)).sort(
@@ -44,7 +44,7 @@ export const BuildingSheet: React.FC<SheetProps & { id: BuildingId; stats: Deriv
       {state.raid?.buildingId === id && (
         <div className="raid-box">
           <b>습격당한 건물입니다!</b>
-          <p className="muted-sm">월세가 절반으로 줄었습니다. 탈환하면 못 받은 월세의 {RAID_PAYBACK}배, 보석, 영웅 이상 장비를 받습니다.</p>
+          <p className="muted-sm">월세가 절반으로 줄었습니다. 탈환하면 못 받은 월세의 {RAID_PAYBACK}배, 다이아, 영웅 이상 장비를 받습니다.</p>
           <button
             className="boss-btn"
             onClick={() => {
@@ -239,7 +239,7 @@ export const HeroSheet: React.FC<{ state: SaveState; stats: DerivedStats }> = ({
   <>
     <HeroFigure className="sheet-art person" heroClass={state.heroClass} gear={gearLook(state.equipped)} />
     <h3>
-      {state.heroClass ? CLASSES[state.heroClass].tierNames[classTier(state.heroLevel)] : '모험가'}{' '}
+      {state.heroClass ? CLASSES[state.heroClass].tierNames[state.classTier] : '모험가'}{' '}
       <span className="badge badge-gold">Lv.{state.heroLevel}</span>
     </h3>
     <p className="muted-sm">{RANKS[stats.rankIndex].name}</p>

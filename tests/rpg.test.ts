@@ -1,18 +1,24 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import test from 'node:test';
-import { BUILDINGS, createInitialState, NPCS, SKILLS, ZONES } from '../src/data/gameData';
-import { ACHIEVEMENTS, CLASSES, difficultyName, INVENTORY_MAX, LEGENDS, QUESTS, RARITY_AFFIXES, RARITY_ORDER, RELIC_KINDS, RELICS } from '../src/data/rpgData';
+import { BUILDINGS, createInitialState, FANTASY_EVENTS, NPCS, SKILLS, ZONES } from '../src/data/gameData';
+import { ACHIEVEMENTS, CLASS_LEVELS, CLASSES, difficultyName, INVENTORY_MAX, LEGENDS, QUESTS, RARITY_AFFIXES, RARITY_ORDER, REROLL_GEMS, RELIC_KINDS, relicDrawCost, relicOdds, RELICS, rollRelic, TRIALS } from '../src/data/rpgData';
 import { cameraFor } from '../src/components/battle/camera';
 import { advance, swingOf } from '../src/components/battle/motion';
 import { HERO_RIG, type HeroPose } from '../src/data/heroRig';
 import { WEAPON_KIND } from '../src/data/heroRig';
-import { art, skillIcon, townOf, TOWNS } from '../src/data/townData';
-import type { ClassId, SaveState } from '../src/types/game';
+import { art, isTownOpen, skillIcon, townOf, TOWNS } from '../src/data/townData';
+import { SHEETS } from '../src/components/battle/effects';
+import type { ClassId, Item, SaveState } from '../src/types/game';
 import { bulkCost, computeDerivedStats, formatNum, getEquipCost, getNpcMaxLevel, npcBonusText } from '../src/utils/format';
+import { trialBoss } from '../src/utils/estate';
 import * as rpg from '../src/utils/rpg';
 import './estate.test';
+import './dungeon.test';
+import './polish.test';
 import { CONSUMABLES } from '../src/data/estateData';
+import { DUNGEONS } from '../src/data/dungeonData';
+import { GEM_PACKS } from '../src/data/shopData';
 import { seededRng, simulate } from './simulate';
 
 const NO_BUFFS = { blessing: false, goldRush: false, frenzy: false };
@@ -28,8 +34,38 @@ test('gainXp carries overflow through several levels and grants points', () => {
   assert.equal(s.skillPoints, 2);
 });
 
-test('class tier rises at levels 10, 25 and 40', () => {
-  assert.deepEqual([1, 10, 24, 25, 39, 40, 99].map(rpg.classTier), [0, 0, 0, 1, 1, 2, 2]);
+test('a promotion takes the level and a won trial, one tier at a time', () => {
+  const hero = (heroLevel: number, classTier: number, heroClass: ClassId | null = 'knight'): SaveState => ({ ...fresh(), heroLevel, classTier, heroClass });
+  assert.equal(trialBoss(hero(24, 0)), null, 'level too low');
+  assert.equal(trialBoss(hero(99, 0, null)), null, 'no class yet');
+  assert.equal(trialBoss(hero(200, 4)), null, 'nothing above the top');
+  assert.deepEqual([[25, 0], [40, 1], [70, 2], [100, 3]].map(([level, tier]) => trialBoss(hero(level, tier))?.name), TRIALS.map((t) => t.boss.name));
+  assert.equal(rpg.promote(hero(100, 0)).classTier, 1);
+  assert.equal(rpg.promote(hero(24, 0)).classTier, 0);
+  assert.ok(statsOf(hero(100, 4)).maxHp > statsOf(hero(100, 3)).maxHp);
+});
+
+test('saves from before the trials keep the promotions their level gave', () => {
+  const old = (heroLevel: number, heroClass: ClassId | null) => {
+    const { classTier: _, ...rest } = fresh();
+    return rpg.migrateSave({ ...rest, heroLevel, heroClass }).classTier;
+  };
+  assert.deepEqual([old(24, 'mage'), old(25, 'mage'), old(120, 'mage'), old(120, null)], [0, 1, 2, 0]);
+  assert.equal(rpg.migrateSave({ ...fresh(), heroClass: 'mage', classTier: 99 }).classTier, 4);
+});
+
+test('trials are a real fight soon after their level', () => {
+  const { trials } = simulate(3000, 24);
+  assert.equal(trials.length, 4);
+  trials.forEach((t, i) => assert.ok(t.level <= CLASS_LEVELS[i + 1] + 8 && t.fightSec >= 8 && t.fightSec <= 90, JSON.stringify(trials)));
+});
+
+test('visitors and quests never hand out a big slice of a late level', () => {
+  for (const c of FANTASY_EVENTS.flatMap((e) => e.choices)) assert.ok(!c.buffType || c.buffSeconds === 300, c.label);
+  assert.equal(computeDerivedStats(fresh(), { ...NO_BUFFS, study: true }).xpMult, statsOf(fresh()).xpMult * 2);
+  const share = (heroLevel: number, difficulty: number) => rpg.bountyReward({ ...fresh(), heroLevel, difficulty }).xp / rpg.xpNeeded(heroLevel);
+  assert.ok(share(10, 0) > 0.1, 'early levels are unchanged');
+  assert.ok(share(100, 2) < 0.05, String(share(100, 2)));
 });
 
 test('rolled items have the affix count of their rarity and no duplicate affixes', () => {
@@ -55,12 +91,18 @@ test('equipping swaps the worn item back into the bag and raises stats', () => {
   assert.deepEqual(s.inventory.map((i) => i.id), [items[0].id]);
 });
 
-test('a weapon is named after what the class swings, other gear keeps its name', () => {
-  const item = { ...rpg.rollItem(0, 'epic', seededRng(3)), slot: 'weapon' as const, name: '날카로운 고블린 대검' };
-  assert.equal(rpg.itemName(item, 'knight'), '날카로운 고블린 대검');
-  assert.equal(rpg.itemName(item, 'mage'), '날카로운 고블린 대현자지팡이');
-  assert.equal(rpg.itemName({ ...item, name: LEGENDS.weapon.name }, 'mage'), LEGENDS.weapon.name);
-  assert.equal(rpg.itemName({ ...item, slot: 'helm', name: '튼튼한 요정 투구' }, 'mage'), '튼튼한 요정 투구');
+test('gear is named after what it is, and a weapon after what the class swings', () => {
+  const item: Item = { ...rpg.rollItem(2, 'epic', seededRng(3)), slot: 'weapon', name: '옛 이름', affixes: [{ stat: 'atkPct', value: 5 }] };
+  assert.equal(rpg.itemName(item, 'knight'), '파멸의 월광 마검');
+  assert.equal(rpg.itemName(item, 'mage'), '파멸의 월광 마도장');
+  assert.equal(rpg.itemName({ ...item, rarity: 'legendary' }, 'mage'), LEGENDS.weapon.name);
+  assert.equal(rpg.itemName({ ...item, slot: 'helm', rarity: 'common', power: 26 }, 'mage'), '파멸의 월광 비니', 'names start over after the last world');
+  assert.equal(rpg.itemName({ ...item, affixes: [] }, null), '월광 마검');
+});
+
+test('bigger gem packs never give less per won', () => {
+  const rate = GEM_PACKS.map((p) => (p.gems + p.bonus) / p.won);
+  assert.ok(rate.every((r, i) => i === 0 || r > rate[i - 1]), rate.join());
 });
 
 test('a worn legendary turns its power on', () => {
@@ -207,7 +249,9 @@ test('the second town opens after the first difficulty', () => {
   const isOpen = (s: SaveState) => second.filter((b) => rpg.isContentUnlocked(s, b.unlockZone)).map((b) => b.id);
   assert.deepEqual(isOpen(cleared), []);
   const hard = { ...cleared, ...rpg.nextDifficulty(0) };
-  assert.deepEqual(isOpen(hard), ['dock', 'arcade']);
+  assert.deepEqual(isOpen(hard), ['dock']);
+  assert.deepEqual([isTownOpen(cleared, 1), isTownOpen(hard, 1)], [false, true]);
+  assert.ok(isTownOpen({ ...cleared, buildings: { ...cleared.buildings, dock: { level: 1, assignedNpcIds: [] } } }, 1), 'a lot bought before the limit stays reachable');
   const { palace, ...old } = fresh().buildings;
   assert.equal(rpg.migrateSave({ gold: 1, buildings: old as never }).buildings.palace.level, palace.level, 'older saves gain the new lots');
   assert.ok(statsOf({ ...hard, buildings: { ...hard.buildings, dock: { level: 1, assignedNpcIds: [] } } }).totalRentPerSec >= 1e6);
@@ -289,9 +333,13 @@ test('every building, person, monster, zone, piece of gear and icon has its pict
     ]),
     ...classes.flatMap((c) => SKILLS.map((k) => art.icon(skillIcon(k.id, c)))),
     ...Object.values(RELICS).map((r) => art.icon(r.icon)),
-    ...['gold', 'gem', 'chest', 'quests', 'hero', 'gear', 'npcs', 'adventure', 'relics', 'box'].map((name) => art.icon(`ui-${name}`)),
+    ...['gold', 'gem', 'chest', 'quests', 'hero', 'gear', 'npcs', 'adventure', 'relics', 'box', 'dungeon'].map((name) => art.icon(`ui-${name}`)),
     ...Object.values(CONSUMABLES).map((c) => art.icon(c.icon)),
-    ...(Object.keys(CLASSES) as ClassId[]).map(art.classArt),
+    ...(Object.keys(CLASSES) as ClassId[]).flatMap((id) => [0, 3, 4].map((tier) => art.classArt(id, tier))),
+    ...TRIALS.map((t) => art.monster(t.boss.name)),
+    ...Object.keys(SHEETS).map(art.fx),
+    ...GEM_PACKS.map((p) => art.icon(`gems-${p.id}`)),
+    ...DUNGEONS.flatMap((d) => [art.dungeon(d.id), art.monster(d.boss.name), art.icon(d.icon)]),
     ...ZONES.flatMap((z) => [art.zone(z.id), ...[...z.monsters, z.boss].map((m) => art.monster(m.name))]),
   ];
   assert.deepEqual(urls.filter((u) => !existsSync(`public${u}`)), []);
@@ -331,6 +379,48 @@ test('a beat counts blows and keeps running between game readings', () => {
   const landed = advance(waiting, 1, 0.9, 0.02);
   assert.deepEqual([landed.since, landed.next, landed.count], [0, 0.9, 1]);
   assert.equal(advance(landed, 0.8, 0.85, 0.02).count, 1, 'fading is not another blow');
+});
+
+test('the limited summon makes only the picked legendary likelier, and rolls match the odds shown', () => {
+  const none = fresh().relics;
+  const [plain, wished] = [relicOdds(none), relicOdds(none, 'heart')];
+  const sum = (o: typeof plain) => Object.values(o).reduce((a, b) => a + b, 0);
+  assert.ok(Math.abs(sum(plain) - 100) < 1e-9 && Math.abs(sum(wished) - 100) < 1e-9);
+  assert.ok(wished.heart! > plain.heart! * 2.5 && wished.heart! < 2, String(wished.heart));
+  assert.ok(wished.crown! < plain.crown!);
+  const rng = seededRng(3);
+  let hits = 0;
+  for (let i = 0; i < 40_000; i++) if (rollRelic(none, 'common', rng, 'heart') === 'heart') hits++;
+  assert.ok(Math.abs(hits / 400 - wished.heart!) < 0.25, String(hits));
+  assert.equal(relicOdds({ ...none, heart: RELICS.heart.max }, 'heart').heart, undefined, 'a finished relic never comes out');
+  assert.ok(relicDrawCost(1, true) > relicDrawCost(1, false) && relicDrawCost(10, true) < relicDrawCost(1, true) * 10);
+  assert.deepEqual(['heart', 'seal', 'x', undefined].map((w) => rpg.migrateSave({ ...createInitialState(), wishRelic: w as never }).wishRelic), ['heart', null, null, null]);
+});
+
+test('critical rate grows over the whole game instead of filling up early', () => {
+  const crit = (world: number) => statsOf(simulate(3000, world).state).critRate;
+  assert.ok(crit(6) < 25, String(crit(6)));
+  assert.ok(crit(12) < 50, String(crit(12)));
+  assert.ok(crit(24) < 80, String(crit(24)));
+});
+
+test('new affixes wait on the worn item until they are taken or left', () => {
+  const item = rpg.rollItem(3, 'legendary', seededRng(5));
+  const s = { ...rpg.migrateSave(createInitialState()), gems: 40, equipped: { [item.slot]: item } } as SaveState;
+  assert.equal(rpg.rerollAffixes({ ...s, gems: REROLL_GEMS.legendary - 1 }, item.slot), null);
+  assert.equal(rpg.rerollAffixes({ ...s, equipped: {} }, item.slot), null);
+  const rolled = rpg.migrateSave(rpg.rerollAffixes(s, item.slot, seededRng(9))!);
+  const waiting = rolled.equipped[item.slot]!;
+  assert.deepEqual([rolled.gems, waiting.affixes, waiting.rolled!.length], [40 - REROLL_GEMS.legendary, item.affixes, RARITY_AFFIXES.legendary]);
+  assert.equal(new Set(waiting.rolled!.map((a) => a.stat)).size, RARITY_AFFIXES.legendary);
+  assert.deepEqual(rpg.settleReroll(rolled, item.slot, false).equipped[item.slot], item);
+  assert.deepEqual(rpg.settleReroll(rolled, item.slot, true).equipped[item.slot], { ...item, affixes: waiting.rolled });
+  assert.equal(rpg.settleReroll(s, item.slot, true), s);
+});
+
+test('each rarity has as many relics as the others, so the odds shown are the real ones', () => {
+  const count = (r: string) => Object.values(RELICS).filter((d) => d.rarity === r).length;
+  assert.deepEqual(RARITY_ORDER.map(count), [9, 9, 9, 9]);
 });
 
 test('every relic belongs to a filter group and boosts something', () => {

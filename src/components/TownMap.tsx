@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Lock, Maximize2, Minus, Plus, X } from 'lucide-react';
 import { BUILDINGS, NPCS, RACES } from '../data/gameData';
-import { art, BUILDING_SPOTS, MAP_H, MAP_PAD, MAP_W, PLAZA, RACE_HEIGHT, townOf, TOWNS } from '../data/townData';
+import { difficultyName } from '../data/rpgData';
+import { art, BUILDING_SPOTS, MAP_H, MAP_PAD, MAP_W, PLAZA, RACE_HEIGHT, isTownOpen, townOf, TOWNS } from '../data/townData';
 import { CONSUMABLES, PRODUCE, TREND_MS } from '../data/estateData';
 import type { BuildingId, DerivedStats, SaveState } from '../types/game';
 import type { GameActions } from '../useGame';
@@ -76,7 +77,8 @@ export const TownMap: React.FC<Props> = (props) => {
   const now = Date.now();
   const owned = ownedBuildings(state).map((b) => b.id);
   const ready = owned.reduce((sum, id) => sum + harvestReady(state, id, now), 0);
-  const turn = (step: number) => setTown(({ town: at }) => ({ town: Math.min(TOWNS.length - 1, Math.max(0, at + step)), from: at }));
+  const turn = (step: number) =>
+    setTown((cur) => (TOWNS[cur.town + step] && isTownOpen(state, cur.town + step) ? { town: cur.town + step, from: cur.town } : cur));
   return (
     <div className="town">
       <TownScene key={town} {...props} town={town} enter={Math.sign(town - from)} onTurn={turn} />
@@ -85,14 +87,15 @@ export const TownMap: React.FC<Props> = (props) => {
           <ChevronLeft size={18} />
         </button>
         <span aria-live="polite">
-          <b>{TOWNS[town]}</b> {town + 1} / {TOWNS.length}
+          <b>{TOWNS[town]}</b>
+          {town + 1 < TOWNS.length && !isTownOpen(state, town + 1) ? `${TOWNS[town + 1]}는 ${difficultyName(town + 1)}부터` : `${town + 1} / ${TOWNS.length}`}
         </span>
-        <button className={`icon-btn ${raidTown > town ? 'alarm' : ''}`} aria-label="다음 타운" disabled={town === TOWNS.length - 1} onClick={() => turn(1)}>
-          <ChevronRight size={18} />
+        <button className={`icon-btn ${raidTown > town ? 'alarm' : ''}`} aria-label="다음 타운" disabled={!isTownOpen(state, town + 1)} onClick={() => turn(1)}>
+          {town + 1 < TOWNS.length && !isTownOpen(state, town + 1) ? <Lock size={16} /> : <ChevronRight size={18} />}
         </button>
       </nav>
       <div className="town-trend">
-        <b>{trend.name}</b> {trend.buildings.map((id) => BUILDINGS.find((b) => b.id === id)!.name).join('·')} {trend.desc}{' '}
+        <b>{trend.name}</b> {trend.buildings.filter((id) => state.buildings[id].level > 0 || isContentUnlocked(state, BUILDINGS.find((b) => b.id === id)!.unlockZone)).map((id) => BUILDINGS.find((b) => b.id === id)!.name).join('·')} {trend.desc}{' '}
         <em>{Math.ceil(((slot + 1) * TREND_MS - now) / 60_000)}분 남음</em>
       </div>
       <div className="town-harvest">
@@ -133,7 +136,7 @@ const TownScene: React.FC<Props & { town: number; enter: number; onTurn: (step: 
       const { recruited, assignedBuilding } = state.npcs[n.id];
       const work = BUILDINGS.find((b) => b.id === assignedBuilding);
       // Idle members rest in the first town; job seekers wait in the town that opened to them
-      if ((work ? townOf(work) : recruited ? 0 : townOf(n)) !== town) return false;
+      if ((work ? townOf(work) : recruited ? 0 : townOf(BUILDINGS.find((b) => b.id === n.preferredBuilding)!)) !== town) return false;
       return recruited || (isContentUnlocked(state, n.unlockZone) && ++strangers <= MAX_STRANGERS);
     });
   }, [state, town]);
@@ -426,7 +429,7 @@ const TownScene: React.FC<Props & { town: number; enter: number; onTurn: (step: 
             {buildings.map((b) => {
               const spot = BUILDING_SPOTS[b.id];
               const level = state.buildings[b.id].level;
-              const open = isContentUnlocked(state, b.unlockZone);
+              const open = level > 0 || isContentUnlocked(state, b.unlockZone);
               const cost = getBuildingCost(b.id, level);
               const active = pick?.kind === 'building' && pick.id === b.id;
               const raid = state.raid?.buildingId === b.id;

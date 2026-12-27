@@ -1,7 +1,8 @@
-import type { BuildingDef, BuildingId, ClassId, RaceId, Rarity, SkillId } from '../types/game';
-import { ZONES } from './gameData';
+import type { BuildingDef, BuildingId, ClassId, DungeonId, RaceId, Rarity, SaveState, SkillId } from '../types/game';
+import { DUNGEONS } from './dungeonData';
+import { BUILDINGS, ZONES } from './gameData';
 import type { HeroPose } from './heroRig';
-import { ZONES_PER_DIFFICULTY } from './rpgData';
+import { TRIALS, ZONES_PER_DIFFICULTY } from './rpgData';
 
 /** The town itself is 1536x1024; every position below is measured on it. */
 export const MAP_W = 1536;
@@ -30,13 +31,18 @@ export const BUILDING_SPOTS: Record<BuildingId, { x: number; y: number; size: nu
   palace: { x: 938, y: 338, size: 310 },
 };
 
-/** One town per difficulty chapter, in the order they open. */
+/** Town n opens with difficulty n. The last one keeps growing through the difficulties after it. */
 export const TOWNS = ['헌터 타운', '스카이 하버'];
-export const townOf = (b: Pick<BuildingDef, 'unlockZone'>): number => Math.floor(b.unlockZone / ZONES_PER_DIFFICULTY);
+export const townOf = (b: Pick<BuildingDef, 'unlockZone'>): number => Math.min(TOWNS.length - 1, Math.floor(b.unlockZone / ZONES_PER_DIFFICULTY));
+/** Older saves may already own a building there. */
+export const isTownOpen = (s: SaveState, town: number): boolean =>
+  s.difficulty >= town || BUILDINGS.some((b) => townOf(b) === town && s.buildings[b.id].level > 0);
 
-const MONSTER_FILES = new Map(
-  ZONES.flatMap((z) => [[z.boss.name, `boss${z.id}`] as const, ...z.monsters.map((m, i) => [m.name, `mob${z.id}-${i}`] as const)])
-);
+const MONSTER_FILES = new Map([
+  ...ZONES.flatMap((z) => [[z.boss.name, `boss${z.id}`] as const, ...z.monsters.map((m, i) => [m.name, `mob${z.id}-${i}`] as const)]),
+  ...DUNGEONS.map((d) => [d.boss.name, `dboss-${d.id}`] as const),
+  ...TRIALS.map((t, i) => [t.boss.name, `trial${i + 1}`] as const),
+]);
 
 /** Everyone's picture is the same height, so their race decides how tall they stand. */
 export const RACE_HEIGHT: Record<RaceId, number> = {
@@ -53,7 +59,8 @@ export const art = {
   body: (id: string | null, armor: Rarity, pose: HeroPose) => `${dir}heroes/${id ?? 'novice'}-${armor}-${pose}.webp`,
   /** Used both as an inventory icon and as a layer on the hero. */
   gear: (kind: string, rarity: Rarity) => `${dir}gear/${kind}-${rarity}.webp`,
-  classArt: (id: ClassId) => `${dir}classes/${id}.webp`,
+  /** The two highest promotions have a picture of their own. */
+  classArt: (id: ClassId, tier = 0) => `${dir}classes/${id}${tier >= 3 ? `-${tier}` : ''}.webp`,
   icon: (name: string) => `${dir}icons/${name}.webp`,
   /** Elites carry a prefix ("거대한 들쥐"), so match on the end of the name. */
   monster: (name: string) => {
@@ -61,6 +68,10 @@ export const art = {
     return `${dir}monsters/${file}.webp`;
   },
   zone: (id: number) => `${dir}battle/zone${id}.webp`,
+  shop: (name: string) => `${dir}shop/${name}.webp`,
+  /** Four moments of a skill in one picture, two by two. */
+  fx: (kind: string) => `${dir}battle/fx-${kind}.webp`,
+  dungeon: (id: DungeonId) => `${dir}battle/dungeon-${id}.webp`,
 };
 
 /** The ultimate wears the class's own icon, or a lock before the hero has a class. */

@@ -27,6 +27,20 @@ export type BuildingId =
   | 'spire'
   | 'citadel';
 
+export type DungeonId = 'vault' | 'training' | 'quarry' | 'ruins' | 'barracks';
+/** Where a dungeon fight stands. Waves count from 1; the last one is the boss. */
+export interface DungeonRun {
+  id: DungeonId;
+  floor: number;
+  wave: number;
+}
+export interface DungeonLog {
+  best: number; // highest floor ever cleared
+  day: string; // the day `used` counts for
+  used: number;
+  extra?: number; // entries bought with gems that day
+}
+
 export type LeaseId = 'stable' | 'greedy' | 'support';
 
 /** Things buildings make for the hero. */
@@ -49,6 +63,18 @@ export type ClassId = 'knight' | 'berserker' | 'mage' | 'shadow';
 export type HeroStat = 'str' | 'vit' | 'agi' | 'int' | 'luk';
 
 export type RelicId =
+  | 'lighter'
+  | 'coin'
+  | 'lantern'
+  | 'gauntlet'
+  | 'deed'
+  | 'mask'
+  | 'blade'
+  | 'safe'
+  | 'scale'
+  | 'throne'
+  | 'spear'
+  | 'halo'
   | 'seal'
   | 'grail'
   | 'apple'
@@ -108,6 +134,10 @@ export interface NpcBonus {
   dropPct?: number;       // +X% item drop chance
 }
 
+export interface Affix {
+  stat: keyof NpcBonus;
+  value: number;
+}
 export interface Item {
   id: string;
   slot: EquipSlot;
@@ -116,12 +146,13 @@ export interface Item {
   power: number; // 0-based strength of the world it dropped from (worldPower)
   atk: number;
   hp: number;
-  affixes: { stat: keyof NpcBonus; value: number }[];
+  affixes: Affix[];
+  rolled?: Affix[]; // paid for, waiting for the player to take or leave
 }
 
 export interface ClassDef {
   id: ClassId;
-  tierNames: [string, string, string];
+  tierNames: [string, string, string, string, string];
   desc: string;
   bonus: NpcBonus;
   cooldownPct: number;
@@ -250,9 +281,9 @@ export interface ZoneDef {
 
 export interface RankDef {
   name: string;
-  minGoldEarned: number;
-  cloakColor: string;
-  hasCrown?: boolean;
+  power: number; // attack power
+  progress: number; // most stages ever cleared
+  rent: number; // rent collected so far
 }
 
 export interface FantasyEventChoice {
@@ -261,11 +292,10 @@ export interface FantasyEventChoice {
   goldMult?: number; // multiplier of current rent*20 or flat
   healPct?: number;
   buffSeconds?: number;
-  buffType?: 'frenzy' | 'goldRush';
+  buffType?: 'frenzy' | 'goldRush' | 'study';
   gems?: number;
   item?: boolean;
   elite?: boolean;
-  xpPct?: number;
 }
 
 export interface FantasyEventDef {
@@ -303,16 +333,29 @@ export interface NpcState {
 }
 
 export type AdBoostKind = 'goldRush' | 'frenzy' | 'freeGems';
-export type BmPackId = 'adFree' | 'monthlyPass' | 'starterPack' | 'growthPass';
+export type BmPackId = 'adFree' | 'monthlyPass' | 'starterPack';
 
 export interface ShopState {
   adFree: boolean;
-  monthlyPass: boolean;
+  monthlyUntil: number; // epoch ms when the monthly pass runs out
   lastMonthlyGemDay: string; // YYYY-MM-DD
   starterPack: boolean;
-  growthPass: boolean;
-  growthClaimed: number[];
+  growthPasses: number[]; // difficulties whose pass is owned
+  growthClaimed: number[]; // worlds whose prize was taken
   adCooldowns: Record<AdBoostKind, number>; // epoch ms when available again
+  gemPacksBought: number[]; // gem packs whose double first purchase was used
+  daily: { day: string; bought: Record<string, number> }; // what was bought today, by good
+}
+
+export interface Settings {
+  volume: number; // 0..1
+  musicVolume: number; // 0..1, 0 is off
+  vibrate: boolean;
+  damageText: boolean;
+  shake: boolean;
+  simpleFx: boolean;
+  saver: boolean; // half the frames
+  tutorial: boolean;
 }
 
 /** How far the player is inside one difficulty. */
@@ -322,6 +365,8 @@ export interface SaveState {
   nickname: string;
   gold: number;
   totalGoldEarned: number;
+  rentCollected: number;
+  rank: number; // highest rank reached; never lost again
   gems: number;
   currentZone: number;
   maxUnlockedZone: number;
@@ -339,6 +384,7 @@ export interface SaveState {
   statPoints: number;
   heroStats: Record<HeroStat, number>;
   heroClass: ClassId | null;
+  classTier: number; // promotions won, 0..4
   skillPoints: number;
   skillLevels: Record<SkillId, number>;
   // Loot
@@ -348,6 +394,7 @@ export interface SaveState {
   // Party, relics, progress
   party: string[];
   relics: Record<RelicId, number>;
+  wishRelic: RelicId | null; // the legendary picked for the limited summon
   codex: Record<string, number>; // monster name -> kills
   questIndex: number;
   bounties: Bounty[];
@@ -367,6 +414,7 @@ export interface SaveState {
   consumables: Record<ConsumableId, number>;
   dispatch: Dispatch | null;
   rankPoints: number;
+  dungeons: Partial<Record<DungeonId, DungeonLog>>;
   // Counters
   elitesKilled: number;
   bossKills: number;
@@ -374,6 +422,8 @@ export interface SaveState {
   itemsFound: number;
   lastSeen: number; // epoch ms, for offline rewards
   shop: ShopState;
+  settings: Settings;
+  tutorials: string[]; // ids already shown or skipped
 }
 
 export interface DerivedStats {
@@ -449,6 +499,7 @@ export interface BattleSnapshot {
   enemyNext: number;
   enemyHurtAnim: number;
   zoneId: number;
+  dungeon: DungeonId | null; // fought here instead of in the zone
   stageInZone: number;
   rankIndex: number;
   enemyElite: ElitePrefix | null;
@@ -458,7 +509,7 @@ export interface BattleSnapshot {
   enemySpawnAnim: number; // 1 right after spawn -> 0
   frenzyActive: boolean;
   heroClass: ClassId | null;
-  heroTier: number; // class tier 0..2
+  heroTier: number; // class tier 0..4
   gear: Gear;
   shake: number; // 0..1 screen shake strength
   difficulty: number;

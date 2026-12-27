@@ -43,6 +43,9 @@
 
 .wide-btn, .stone-btn { width: 100%; justify-content: center; min-height: 44px; }
 .stone-btn { margin-top: 8px; }
+.reroll { margin-top: 10px; padding: 10px; background: rgba(125, 211, 252, 0.08); border: 1px solid #7dd3fc; border-radius: 12px; }
+.reroll .btn-group { margin-top: 8px; }
+.dispatch-wait { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .lease-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .lease-row button { flex-direction: column; gap: 1px; justify-content: center; padding: 7px 2px; font-size: 0.76rem; }
 .lease-row small { font-size: 0.66rem; opacity: 0.85; }

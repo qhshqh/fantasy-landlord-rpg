@@ -1,0 +1,45 @@
+/* Wallet, dungeon cards and the adventure window */
+.wallet { position: relative; }
+button.res-chip { color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.wallet-arrow { flex-shrink: 0; color: var(--text-muted); transition: rotate 0.15s; }
+button[aria-expanded='true'] .wallet-arrow { rotate: 180deg; }
+.wallet-shade { position: fixed; inset: 0; z-index: 90; }
+.wallet-list { position: absolute; top: calc(100% + 8px); left: 0; z-index: 91; display: grid; width: 330px; margin: 0; padding: 6px 12px; overflow-y: auto; max-height: 70vh; list-style: none; background: linear-gradient(180deg, #202850, #11162c); border: 1px solid var(--gold); border-radius: 14px; box-shadow: 0 14px 36px rgba(0, 0, 0, 0.7); animation: walletDrop 0.18s ease-out; }
+.wallet-list li { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid rgba(255, 255, 255, 0.07); }
+.wallet-list li:first-child { border: 0; }
+.wallet-list span { flex: 1; min-width: 0; font-size: 0.86rem; font-weight: 700; }
+.wallet-list small { display: block; font-size: 0.7rem; font-weight: 400; color: var(--text-muted); }
+.wallet-list b { color: #ffe6a3; font-size: 1rem; }
+@keyframes walletDrop { from { opacity: 0; transform: translateY(-10px); } }
+
+button.zone-badge { color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.zone-title svg { vertical-align: -2px; opacity: 0.75; }
+.leave-btn { pointer-events: auto; min-height: 40px; }
+.map-box { display: flex; flex-direction: column; gap: 10px; padding: 14px; }
+.map-box > * { flex-shrink: 0; }
+.map-head { position: sticky; top: -14px; z-index: 3; margin: -14px -14px 0; padding: 10px 14px; background: #1b2133; }
+.map-head h2 { margin: 0; }
+
+.dungeon-card { position: relative; overflow: hidden; min-height: 158px; padding: 0; background-position: 60% 0; background-size: max(118%, 300px) auto; }
+.dungeon-card::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(10, 13, 30, 0.95) 38%, rgba(10, 13, 30, 0.5) 72%, rgba(10, 13, 30, 0.12)); }
+.dungeon-card.locked { filter: grayscale(0.85) brightness(0.75); }
+.dungeon-boss { position: absolute; right: -8px; bottom: -14px; height: 138px; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.6)); }
+.dungeon-body { position: relative; padding: 12px; }
+.dungeon-name { display: flex; align-items: center; gap: 7px; font-family: var(--font-title); font-size: 1.12rem; font-weight: 800; color: #ffe6a3; }
+.dungeon-desc, .dungeon-reward { max-width: 72%; margin-top: 4px; font-size: 0.76rem; line-height: 1.45; word-break: keep-all; color: #d5dcf2; text-shadow: 0 1px 3px #000; }
+.dungeon-reward { color: #9fe8ff; }
+.dungeon-body .btn-group { align-items: center; margin-top: 9px; }
+@media (max-width: 760px) {
+  .wallet { position: static; }
+  .wallet-list { top: calc(100% + 4px); left: 8px; right: 8px; width: auto; }
+  .top-header { position: relative; z-index: 60; }
+}
+
+/* Shop: diamond packs */
+.shop-note { padding: 0 2px; }
+.gem-packs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.gem-pack { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 8px; color: inherit; font: inherit; text-align: center; cursor: pointer; background: radial-gradient(circle at 50% 30%, #2f5f9e, #161c38 72%); }
+.gem-pack .game-icon { object-fit: contain; filter: drop-shadow(0 5px 8px rgba(0, 0, 0, 0.55)); }
+.gem-pack b { font-family: var(--font-title); font-size: 1.16rem; font-weight: 800; color: #bdf3ff; }
+.gem-pack .btn-gold { width: 100%; justify-content: center; }
+.gem-bonus { position: absolute; z-index: 1; top: 8px; right: 8px; padding: 2px 8px; font-size: 0.72rem; font-weight: 800; color: #fff; background: #d62a40; border-radius: 99px; }

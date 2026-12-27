@@ -7,14 +7,15 @@ import type {
   Goal,
   HeroStat,
   LegendPower,
+  MonsterDef,
   NpcBonus,
   QuestDef,
   Rarity,
   RelicId,
 } from '../types/game';
 
-export const CLASS_LEVELS = [10, 25, 40]; // hero level for class tier 1..3
-export const CLASS_TIER_MULT = [1, 1.8, 2.6];
+export const CLASS_LEVELS = [10, 25, 40, 70, 100]; // hero level for picking a class, then for each promotion trial
+export const CLASS_TIER_MULT = [1, 1.8, 2.6, 3.4, 4.2];
 export const CLASS_CHANGE_GEMS = 30;
 export const STAT_RESET_GEMS = 10;
 export const CHEST_GEMS = 25;
@@ -34,7 +35,7 @@ export const difficultyName = (d: number) =>
 export const HERO_STATS: Record<HeroStat, { name: string; color: string; desc: string; bonus: NpcBonus }> = {
   str: { name: '힘', color: '#fb7185', desc: '공격력 +1.5%', bonus: { atkPct: 1.5 } },
   vit: { name: '체력', color: '#4ade80', desc: '최대 HP +2%, HP 회복 +1', bonus: { hpPct: 2, hpRegen: 1 } },
-  agi: { name: '민첩', color: '#38bdf8', desc: '공격속도 +0.6%, 치명타율 +0.3%', bonus: { atkSpeedPct: 0.6, critRate: 0.3 } },
+  agi: { name: '민첩', color: '#38bdf8', desc: '공격속도 +0.6%, 치명타율 +0.05%', bonus: { atkSpeedPct: 0.6, critRate: 0.05 } },
   int: { name: '지능', color: '#c084fc', desc: '스킬 피해 +2.2%', bonus: { skillDmgPct: 2.2 } },
   luk: { name: '행운', color: '#facc15', desc: '골드 +1.5%, 장비 드롭 +1%, 치명타 피해 +1%', bonus: { goldGainPct: 1.5, dropPct: 1, critDmg: 1 } },
 };
@@ -42,7 +43,7 @@ export const HERO_STATS: Record<HeroStat, { name: string; color: string; desc: s
 export const CLASSES: Record<ClassId, ClassDef> = {
   knight: {
     id: 'knight',
-    tierNames: ['기사', '성기사', '왕국의 수호신'],
+    tierNames: ['기사', '성기사', '왕국의 수호신', '여명의 군주', '천상의 검성'],
     desc: '최대 HP +40%, HP 회복 +10',
     bonus: { hpPct: 40, hpRegen: 10 },
     cooldownPct: 0,
@@ -52,7 +53,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
   },
   berserker: {
     id: 'berserker',
-    tierNames: ['광전사', '피의 군주', '전쟁의 화신'],
+    tierNames: ['광전사', '피의 군주', '전쟁의 화신', '붉은 재앙', '종말의 투신'],
     desc: '공격력 +20%, 치명타 피해 +30%',
     bonus: { atkPct: 20, critDmg: 30 },
     cooldownPct: 0,
@@ -62,7 +63,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
   },
   mage: {
     id: 'mage',
-    tierNames: ['마법사', '대마도사', '별을 읽는 현자'],
+    tierNames: ['마법사', '대마도사', '별을 읽는 현자', '차원의 지배자', '영원의 대현자'],
     desc: '스킬 피해 +35%, 재사용 대기시간 -8%',
     bonus: { skillDmgPct: 35 },
     cooldownPct: 8,
@@ -72,7 +73,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
   },
   shadow: {
     id: 'shadow',
-    tierNames: ['도적', '그림자 암살자', '황금의 지배자'],
+    tierNames: ['도적', '그림자 암살자', '황금의 지배자', '밤의 제왕', '심연의 군주'],
     desc: '골드 +30%, 공격속도 +12%, 장비 드롭 +20%',
     bonus: { goldGainPct: 30, atkSpeedPct: 12, dropPct: 20 },
     cooldownPct: 0,
@@ -82,8 +83,25 @@ export const CLASSES: Record<ClassId, ClassDef> = {
   },
 };
 
+/**
+ * Who judges the promotion to class tier 1..4. Each is set at a fixed stage (its stageProgress),
+ * so a hero who cannot win yet only has to grow.
+ */
+export const TRIALS: { boss: MonsterDef; progress: number }[] = [
+  { boss: { name: '강철의 심사관', type: 'knight', color: '#3b82f6', accent: '#bfdbfe', isBoss: true, weak: 'crimson_meteor' }, progress: 75 },
+  { boss: { name: '선혈의 재판관', type: 'knight', color: '#b91c1c', accent: '#fca5a5', isBoss: true, weak: 'golden_slash' }, progress: 150 },
+  { boss: { name: '차원의 문지기', type: 'golem', color: '#0e7490', accent: '#67e8f9', isBoss: true, weak: 'allied_frenzy' }, progress: 360 },
+  { boss: { name: '왕좌의 수호자', type: 'knight', color: '#ca8a04', accent: '#fef08a', isBoss: true, weak: 'crimson_meteor' }, progress: 760 },
+];
+
 export const RELIC_DRAW_GEMS = 10;
 export const RELIC_DRAW10_GEMS = 90;
+export const LIMITED_DRAW_GEMS = 12;
+export const LIMITED_DRAW10_GEMS = 110;
+/** How many times likelier the picked legendary gets in the limited summon. */
+export const WISH_MULT = 3;
+export const relicDrawCost = (count: 1 | 10, limited: boolean): number =>
+  limited ? (count === 10 ? LIMITED_DRAW10_GEMS : LIMITED_DRAW_GEMS) : count === 10 ? RELIC_DRAW10_GEMS : RELIC_DRAW_GEMS;
 export const RELIC_RARITY_WEIGHTS: Record<Rarity, number> = {
   common: 52,
   rare: 30,
@@ -108,13 +126,19 @@ export const RELICS: Record<RelicId, RelicDef> = {
   ledger: { name: '황금 태블릿 장부', rarity: 'common', icon: 'relic-ledger', desc: '전체 월세 +4%', bonus: { globalRentPct: 4 }, max: 50 },
   fruit: { name: '세계수의 열매', rarity: 'common', icon: 'relic-fruit', desc: '초당 HP 회복 +3', bonus: { hpRegen: 3 }, max: 50 },
   record: { name: '이계 상인의 장부', rarity: 'common', icon: 'relic-record', desc: '골드 획득 +3%', bonus: { goldGainPct: 3 }, max: 50 },
+  lighter: { name: '화룡의 라이터', rarity: 'common', icon: 'relic-lighter', desc: '치명타 피해 +3%', bonus: { critDmg: 3 }, max: 50 },
+  coin: { name: '쌍두룡 금화', rarity: 'common', icon: 'relic-coin', desc: '장비 드롭 +1.5%', bonus: { dropPct: 1.5 }, max: 30 },
+  lantern: { name: '심연 탐사등', rarity: 'common', icon: 'relic-lantern', desc: '경험치 +3%', bonus: { xpPct: 3 }, max: 50 },
   // Rare
   fang: { name: '용사냥꾼의 군번줄', rarity: 'rare', icon: 'relic-fang', desc: '보스 피해 +4%', bonus: { bossDmgPct: 4 }, max: 50 },
   tome: { name: '각성자 지침서', rarity: 'rare', icon: 'relic-tome', desc: '경험치 +4%', bonus: { xpPct: 4 }, max: 50 },
   rabbit: { name: '행운의 토끼발 키링', rarity: 'rare', icon: 'relic-rabbit', desc: '장비 드롭 +2.5%', bonus: { dropPct: 2.5 }, max: 30 },
   whetstone: { name: '룬 연마석', rarity: 'rare', icon: 'relic-whetstone', desc: '치명타 피해 +5%', bonus: { critDmg: 5 }, max: 50 },
   goblet: { name: '균열의 성배', rarity: 'rare', icon: 'relic-goblet', desc: '최대 HP +4%', bonus: { hpPct: 4 }, max: 50 },
-  charm: { name: '이계의 토끼발', rarity: 'rare', icon: 'relic-charm', desc: '치명타율 +0.5%', bonus: { critRate: 0.5 }, max: 30 },
+  charm: { name: '이계의 토끼발', rarity: 'rare', icon: 'relic-charm', desc: '치명타율 +0.2%', bonus: { critRate: 0.2 }, max: 30 },
+  gauntlet: { name: '코어 건틀릿', rarity: 'rare', icon: 'relic-gauntlet', desc: '공격력 +4%', bonus: { atkPct: 4 }, max: 50 },
+  deed: { name: '황금 등기권리증', rarity: 'rare', icon: 'relic-deed', desc: '전체 월세 +5%', bonus: { globalRentPct: 5 }, max: 50 },
+  mask: { name: '무음의 가면', rarity: 'rare', icon: 'relic-mask', desc: '공격속도 +1.5%', bonus: { atkSpeedPct: 1.5 }, max: 30 },
   // Epic
   hourglass: { name: '시간의 손목시계', rarity: 'epic', icon: 'relic-hourglass', desc: '재사용 대기시간 -1%', bonus: {}, max: 25 },
   feather: { name: '질풍의 깃털', rarity: 'epic', icon: 'relic-feather', desc: '공격속도 +2%', bonus: { atkSpeedPct: 2 }, max: 30 },
@@ -122,13 +146,19 @@ export const RELICS: Record<RelicId, RelicDef> = {
   prism: { name: '게이트 프리즘', rarity: 'epic', icon: 'relic-prism', desc: '스킬 피해 +5%', bonus: { skillDmgPct: 5 }, max: 50 },
   claw: { name: '마수왕의 송곳니', rarity: 'epic', icon: 'relic-claw', desc: '보스 피해 +5%', bonus: { bossDmgPct: 5 }, max: 50 },
   grimoire: { name: '금단의 마도서', rarity: 'epic', icon: 'relic-grimoire', desc: '경험치 +5%', bonus: { xpPct: 5 }, max: 50 },
+  blade: { name: '부러진 성검의 조각', rarity: 'epic', icon: 'relic-blade', desc: '공격력 +5%', bonus: { atkPct: 5 }, max: 50 },
+  safe: { name: '차원 금고', rarity: 'epic', icon: 'relic-safe', desc: '골드 획득 +6%', bonus: { goldGainPct: 6 }, max: 50 },
+  scale: { name: '수호룡의 비늘', rarity: 'epic', icon: 'relic-scale', desc: '최대 HP +5%', bonus: { hpPct: 5 }, max: 50 },
   // Legendary
   crown: { name: '길드장의 왕관', rarity: 'legendary', icon: 'relic-crown', desc: '전체 월세 +6%, 골드 +6%', bonus: { globalRentPct: 6, goldGainPct: 6 }, max: 30 },
-  eye: { name: '심연의 렌즈', rarity: 'legendary', icon: 'relic-eye', desc: '치명타율 +1.2%, 치명 피해 +6%', bonus: { critRate: 1.2, critDmg: 6 }, max: 30 },
+  eye: { name: '심연의 렌즈', rarity: 'legendary', icon: 'relic-eye', desc: '치명타율 +0.4%, 치명 피해 +6%', bonus: { critRate: 0.4, critDmg: 6 }, max: 30 },
   heart: { name: '고룡의 심장', rarity: 'legendary', icon: 'relic-heart', desc: '공격력 +5%, 최대 HP +5%', bonus: { atkPct: 5, hpPct: 5 }, max: 30 },
   orb: { name: 'S급 별빛 마석', rarity: 'legendary', icon: 'relic-orb', desc: '스킬 피해 +6%, 보스 피해 +5%', bonus: { skillDmgPct: 6, bossDmgPct: 5 }, max: 30 },
   signet: { name: '이세계 황제의 인장', rarity: 'legendary', icon: 'relic-signet', desc: '공격력 +5%, 보스 피해 +4%', bonus: { atkPct: 5, bossDmgPct: 4 }, max: 30 },
   timesand: { name: '멈춘 시간의 모래시계', rarity: 'legendary', icon: 'relic-timesand', desc: '공격속도 +3%, 스킬 피해 +4%', bonus: { atkSpeedPct: 3, skillDmgPct: 4 }, max: 30 },
+  throne: { name: '마천루의 옥좌', rarity: 'legendary', icon: 'relic-throne', desc: '전체 월세 +8%, 최대 HP +4%', bonus: { globalRentPct: 8, hpPct: 4 }, max: 30 },
+  spear: { name: '뇌신의 창끝', rarity: 'legendary', icon: 'relic-spear', desc: '공격력 +6%, 치명 피해 +5%', bonus: { atkPct: 6, critDmg: 5 }, max: 30 },
+  halo: { name: '새벽의 광륜', rarity: 'legendary', icon: 'relic-halo', desc: '경험치 +6%, 장비 드롭 +3%', bonus: { xpPct: 6, dropPct: 3 }, max: 30 },
 };
 
 /** Relic groups shown as filters, by what the relic improves. */
@@ -138,11 +168,21 @@ export const RELIC_KINDS: { name: string; stats: (keyof NpcBonus)[] }[] = [
   { name: '재화·성장', stats: ['goldGainPct', 'globalRentPct', 'dropPct', 'xpPct'] },
 ];
 
+const relicWeight = (id: RelicId, wish: RelicId | null): number => RELIC_RARITY_WEIGHTS[RELICS[id].rarity] * (id === wish ? WISH_MULT : 1);
+
+/** The real chance of every relic in percent; those at their highest level are out. */
+export function relicOdds(current: Record<RelicId, number>, wish: RelicId | null = null): Partial<Record<RelicId, number>> {
+  const open = (Object.keys(RELICS) as RelicId[]).filter((id) => (current[id] ?? 0) < RELICS[id].max);
+  const total = open.reduce((sum, id) => sum + relicWeight(id, wish), 0);
+  return Object.fromEntries(open.map((id) => [id, (relicWeight(id, wish) / total) * 100]));
+}
+
 /** Weighted relic gacha roll; avoids already-maxed relics when possible. */
 export function rollRelic(
   current: Record<RelicId, number>,
   minRarity: Rarity = 'common',
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  wish: RelicId | null = null
 ): RelicId | null {
   const minIdx = RARITY_ORDER.indexOf(minRarity);
   const allIds = Object.keys(RELICS) as RelicId[];
@@ -152,7 +192,7 @@ export function rollRelic(
   const eligible = available.filter((id) => RARITY_ORDER.indexOf(RELICS[id].rarity) >= minIdx);
   const pool = eligible.length > 0 ? eligible : available;
 
-  const weights = pool.map((id) => RELIC_RARITY_WEIGHTS[RELICS[id].rarity]);
+  const weights = pool.map((id) => relicWeight(id, wish));
   const total = weights.reduce((a, b) => a + b, 0);
   let roll = rng() * total;
   for (let i = 0; i < pool.length; i++) {
@@ -173,6 +213,8 @@ export const RARITY_ORDER: Rarity[] = ['common', 'rare', 'epic', 'legendary'];
 export const RARITY_MULT: Record<Rarity, number> = { common: 1, rare: 1.35, epic: 1.8, legendary: 2.5 };
 /** Rarer guild members can be trained further. */
 export const NPC_MAX_LEVEL: Record<Rarity, number> = { common: 30, rare: 40, epic: 50, legendary: 60 };
+/** Gems to roll new affixes for a worn item. */
+export const REROLL_GEMS: Record<Rarity, number> = { common: 3, rare: 6, epic: 10, legendary: 15 };
 export const RARITY_AFFIXES: Record<Rarity, number> = { common: 1, rare: 2, epic: 3, legendary: 4 };
 export const DROP_WEIGHTS: Record<'normal' | 'elite' | 'boss' | 'chest', Record<Rarity, number>> = {
   normal: { common: 64, rare: 28, epic: 7, legendary: 1 },
@@ -191,30 +233,36 @@ export const SLOT_MAIN: Record<EquipSlot, { atk: number; hp: number }> = {
   cloak: { atk: 0.1, hp: 0.4 },
 };
 
-export const ITEM_MATERIALS = ['뒷골목', '고블린', '요정', '흑요석', '심연', '용황'];
+/** One per world, so better gear also sounds better. */
+export const ITEM_MATERIALS = [
+  '흑철', '청강', '월광', '흑요', '심연', '용린',
+  '적월', '뇌운', '성은', '혈정', '명왕', '천룡',
+  '백야', '천공', '성좌', '멸망', '영겁', '신룡',
+  '나락', '종언', '혼돈', '태초', '절멸', '창세',
+];
 export const ITEM_BASES: Record<EquipSlot, [string, string, string]> = {
-  weapon: ['단검', '장검', '대검'],
-  armor: ['조끼', '사슬갑옷', '판금갑옷'],
-  helm: ['두건', '투구', '왕관투구'],
-  boots: ['장화', '강철장화', '비룡장화'],
-  ring: ['반지', '인장반지', '마도반지'],
-  cloak: ['망토', '비단망토', '제왕망토'],
+  weapon: ['장검', '명검', '마검'],
+  armor: ['전투복', '강화코트', '마갑'],
+  helm: ['비니', '전투투구', '영웅관'],
+  boots: ['전투화', '돌격부츠', '비상부츠'],
+  ring: ['반지', '각인반지', '마력반지'],
+  cloak: ['망토', '전투망토', '군주망토'],
 };
 
 export const WEAPON_NAMES: Record<WeaponKind, [string, string, string]> = {
   sword: ITEM_BASES.weapon,
-  axe: ['손도끼', '전투도끼', '양날도끼'],
-  staff: ['나무지팡이', '수정지팡이', '대현자지팡이'],
-  dagger: ['단도', '비수', '그림자검'],
+  axe: ['전투도끼', '파쇄도끼', '참마도끼'],
+  staff: ['지팡이', '수정장', '마도장'],
+  dagger: ['단도', '비수', '암영검'],
 };
 
 export const LEGENDS: Record<EquipSlot, { name: string; power: LegendPower }> = {
-  weapon: { name: '천둥왕의 심판', power: 'thunder' },
-  armor: { name: '가시군주의 흉갑', power: 'thorns' },
-  helm: { name: '불사조의 왕관', power: 'phoenix' },
-  boots: { name: '핏빛 추적자', power: 'vampire' },
-  ring: { name: '처형인의 인장', power: 'execute' },
-  cloak: { name: '미다스의 망토', power: 'midas' },
+  weapon: { name: '뇌제의 심판', power: 'thunder' },
+  armor: { name: '역린의 성갑', power: 'thorns' },
+  helm: { name: '영겁의 불사관', power: 'phoenix' },
+  boots: { name: '혈월의 추적자', power: 'vampire' },
+  ring: { name: '단죄의 낙인', power: 'execute' },
+  cloak: { name: '황금왕의 장막', power: 'midas' },
 };
 export const POWER_DESC: Record<LegendPower, string> = {
   thunder: '공격 시 20% 확률로 벼락이 떨어져 150% 추가 피해',
@@ -226,15 +274,15 @@ export const POWER_DESC: Record<LegendPower, string> = {
 };
 
 export const AFFIXES: { stat: keyof NpcBonus; name: string; prefix: string; min: number; max: number }[] = [
-  { stat: 'atkPct', name: '공격력', prefix: '날카로운', min: 3, max: 8 },
-  { stat: 'hpPct', name: '최대 HP', prefix: '튼튼한', min: 3, max: 8 },
-  { stat: 'critRate', name: '치명타율', prefix: '정밀한', min: 1, max: 3 },
-  { stat: 'critDmg', name: '치명타 피해', prefix: '잔혹한', min: 6, max: 15 },
-  { stat: 'atkSpeedPct', name: '공격속도', prefix: '신속한', min: 2, max: 5 },
+  { stat: 'atkPct', name: '공격력', prefix: '파멸의', min: 3, max: 8 },
+  { stat: 'hpPct', name: '최대 HP', prefix: '불굴의', min: 3, max: 8 },
+  { stat: 'critRate', name: '치명타율', prefix: '섬광의', min: 0.4, max: 1.2 },
+  { stat: 'critDmg', name: '치명타 피해', prefix: '처형의', min: 6, max: 15 },
+  { stat: 'atkSpeedPct', name: '공격속도', prefix: '질풍의', min: 2, max: 5 },
   { stat: 'skillDmgPct', name: '스킬 피해', prefix: '비전의', min: 5, max: 12 },
-  { stat: 'bossDmgPct', name: '보스 피해', prefix: '용맹한', min: 5, max: 12 },
-  { stat: 'goldGainPct', name: '골드 획득', prefix: '탐욕의', min: 5, max: 12 },
-  { stat: 'xpPct', name: '경험치', prefix: '현명한', min: 4, max: 10 },
+  { stat: 'bossDmgPct', name: '보스 피해', prefix: '용살의', min: 5, max: 12 },
+  { stat: 'goldGainPct', name: '골드 획득', prefix: '황금의', min: 5, max: 12 },
+  { stat: 'xpPct', name: '경험치', prefix: '현자의', min: 4, max: 10 },
   { stat: 'dropPct', name: '장비 드롭', prefix: '행운의', min: 4, max: 10 },
 ];
 
@@ -243,22 +291,22 @@ export const QUESTS: QuestDef[] = [
   { title: '내 집 마련', speaker: '노숙자 톰', race: 'human', story: '바람만 막아도 집이지. 저 고시원, 자네가 사는 게 어떤가?', goal: 'ownedBuildings', target: 1, goalText: '건물 1채 매입', gems: 5 },
   { title: '몽둥이를 갈아라', speaker: '떠돌이 대장장이', race: 'dwarf', story: '그 몽둥이로 쥐나 잡겠나! 손 좀 봐주지.', goal: 'forgeLevels', target: 3, goalText: '장비 강화 합계 3회', gems: 5, item: 'rare' },
   { title: '새 옷 입기', speaker: '떠돌이 대장장이', race: 'dwarf', story: '주운 장비를 가방에 썩히지 말고 몸에 걸치게. 그게 모험가야.', goal: 'equipped', target: 2, goalText: '장비 2부위 착용', gems: 5 },
-  { title: '첫 길드원', speaker: '한재오', race: 'human', story: '사장님! 저 월급은 나중에 받아도 됩니다. 정말로요!', goal: 'recruited', target: 1, goalText: '길드원 1명 영입', gems: 5 },
+  { title: '첫 길드원', speaker: '강이현', race: 'human', story: '사장님! 저 월급은 나중에 받아도 됩니다. 정말로요!', goal: 'recruited', target: 1, goalText: '길드원 1명 영입', gems: 5 },
   { title: '골목의 주인', speaker: '노숙자 톰', race: 'human', story: '빅랫 놈이 통행세를 걷고 있어. 장비와 길드원을 갖추고 혼내 주게!', goal: 'worldIndex', target: 1, goalText: '골목대장 빅랫 격파', gems: 10, item: 'rare' },
-  { title: '적재적소', speaker: '한재오', race: 'human', story: '사람마다 맞는 자리가 있죠. 저를 가게에 세워 주세요!', goal: 'assigned', target: 1, goalText: '건물에 길드원 1명 배치', gems: 5 },
+  { title: '적재적소', speaker: '강이현', race: 'human', story: '사람마다 맞는 자리가 있죠. 저를 가게에 세워 주세요!', goal: 'assigned', target: 1, goalText: '건물에 길드원 1명 배치', gems: 5 },
   { title: '길을 고르다', speaker: '은퇴한 용병 가웬', race: 'human', story: '검을 오래 쥔 자에겐 자기만의 길이 생기지. 이제 자네 차례군.', goal: 'class', target: 1, goalText: '영웅 레벨 10 달성 후 전직', gems: 15, item: 'epic' },
   { title: '습격대 소탕', speaker: '상단주 릭스', race: 'goblin', story: '동족이라고 봐주지 마십쇼. 저놈들은 제 마차도 털었습니다!', goal: 'worldIndex', target: 2, goalText: '황금 이빨 족장 격파', gems: 10, item: 'rare' },
   { title: '이름난 강적', speaker: '정찰병 에린', race: 'elf', story: '빛나는 기운을 두른 정예가 숲에 나타났어요. 전리품도 특별하답니다.', goal: 'elites', target: 10, goalText: '정예 몬스터 10마리 처치', gems: 10 },
-  { title: '상가의 꿈', speaker: '금그릭', race: 'goblin', story: '건물은 높이 올릴수록 돈이 되지. 히히, 계산은 내가 하지.', goal: 'buildingLevels', target: 30, goalText: '건물 레벨 합계 30', gems: 10 },
+  { title: '상가의 꿈', speaker: '골드릭', race: 'goblin', story: '건물은 높이 올릴수록 돈이 되지. 히히, 계산은 내가 하지.', goal: 'buildingLevels', target: 30, goalText: '건물 레벨 합계 30', gems: 10 },
   { title: '숲의 눈물', speaker: '정찰병 에린', race: 'elf', story: '고대 트렌트께서 미쳐 버리셨어요. 부디… 편히 잠들게 해 주세요.', goal: 'worldIndex', target: 3, goalText: '타락한 고대 트렌트 격파', gems: 15, item: 'epic' },
-  { title: '아티팩트의 부름', speaker: '은실비', race: 'elf', story: '보석에는 옛 왕들의 힘이 깃들어 있죠. 아티팩트를 깨워 보시겠어요?', goal: 'relicLevels', target: 5, goalText: '아티팩트 레벨 합계 5', gems: 10 },
-  { title: '든든한 식구들', speaker: '구미나', race: 'beastkin', story: '식탁이 북적여야 집이죠! 식구를 더 데려와요~', goal: 'recruited', target: 6, goalText: '길드원 6명 영입', gems: 15 },
-  { title: '갱도의 불길', speaker: '도태린', race: 'dwarf', story: '우리 조상의 갱도를 골렘이 차지했네. 망치를 함께 들어 주겠나!', goal: 'worldIndex', target: 4, goalText: '흑요석 골렘 로드 격파', gems: 15, item: 'epic' },
+  { title: '아티팩트의 부름', speaker: '세리아', race: 'elf', story: '다이아에는 옛 왕들의 힘이 깃들어 있죠. 아티팩트를 깨워 보시겠어요?', goal: 'relicLevels', target: 5, goalText: '아티팩트 레벨 합계 5', gems: 10 },
+  { title: '든든한 식구들', speaker: '홍연', race: 'beastkin', story: '식탁이 북적여야 집이죠! 식구를 더 데려와요~', goal: 'recruited', target: 6, goalText: '길드원 6명 영입', gems: 15 },
+  { title: '갱도의 불길', speaker: '브란도르', race: 'dwarf', story: '우리 조상의 갱도를 골렘이 차지했네. 망치를 함께 들어 주겠나!', goal: 'worldIndex', target: 4, goalText: '흑요석 골렘 로드 격파', gems: 15, item: 'epic' },
   { title: '백전노장', speaker: '은퇴한 용병 가웬', race: 'human', story: '눈빛이 달라졌군. 더 높은 경지가 자네를 기다리네.', goal: 'heroLevel', target: 25, goalText: '영웅 레벨 25 (2차 전직)', gems: 20 },
-  { title: '마왕군의 그림자', speaker: '마리리', race: 'demon', story: '옛 직장 상사를 치는 기분이라… 아주 좋네요. 계약서는 제가 쓸게요.', goal: 'worldIndex', target: 5, goalText: '심연의 기사단장 격파', gems: 20, item: 'epic' },
-  { title: '명장의 손길', speaker: '차볼칸', race: 'dwarf', story: '용의 비늘을 가르려면 이 정도 담금질로는 어림없지.', goal: 'forgeLevels', target: 120, goalText: '장비 강화 합계 120회', gems: 20 },
-  { title: '탐욕의 고룡', speaker: '용이건', race: 'dragonkin', story: '파프니르는 황금에 눈이 먼 내 형제다. 끝을 내 다오, 건물주여.', goal: 'worldIndex', target: 6, goalText: '탐욕의 고룡 파프니르 격파', gems: 50, item: 'legendary' },
-  { title: '더 깊은 문', speaker: '용이건', race: 'dragonkin', story: '형제의 피가 더 깊은 문을 열었다. 이제부터 만날 놈들은 지금까지와 다르다.', goal: 'worldIndex', target: 9, goalText: '보통 3구역 정복', gems: 50, item: 'legendary' },
+  { title: '마왕군의 그림자', speaker: '릴리스', race: 'demon', story: '옛 직장 상사를 치는 기분이라… 아주 좋네요. 계약서는 제가 쓸게요.', goal: 'worldIndex', target: 5, goalText: '심연의 기사단장 격파', gems: 20, item: 'epic' },
+  { title: '명장의 손길', speaker: '브란도르', race: 'dwarf', story: '용의 비늘을 가르려면 이 정도 담금질로는 어림없지.', goal: 'forgeLevels', target: 120, goalText: '장비 강화 합계 120회', gems: 20 },
+  { title: '탐욕의 고룡', speaker: '이그니스', race: 'dragonkin', story: '파프니르는 황금에 눈이 먼 내 형제다. 끝을 내 다오, 건물주여.', goal: 'worldIndex', target: 6, goalText: '탐욕의 고룡 파프니르 격파', gems: 50, item: 'legendary' },
+  { title: '더 깊은 문', speaker: '이그니스', race: 'dragonkin', story: '형제의 피가 더 깊은 문을 열었다. 이제부터 만날 놈들은 지금까지와 다르다.', goal: 'worldIndex', target: 9, goalText: '보통 3구역 정복', gems: 50, item: 'legendary' },
   { title: '도시의 전설', speaker: '노숙자 톰', race: 'human', story: '백수였던 자네가… 허허. 이제 아이들이 자네 노래를 부른다네.', goal: 'worldIndex', target: 12, goalText: '보통 6구역 정복', gems: 100, item: 'legendary' },
 ];
 

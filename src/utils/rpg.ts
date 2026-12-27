@@ -1,4 +1,4 @@
-import { BUILDINGS, createInitialState, NPCS, SKILLS, ZONES } from '../data/gameData';
+import { BUILDINGS, createInitialState, NPCS, RANKS, SKILLS, ZONES } from '../data/gameData';
 import {
   ACHIEVEMENTS,
   AFFIXES,
@@ -16,6 +16,8 @@ import {
   PARTY_MAX,
   QUESTS,
   RARITY_AFFIXES,
+  RELICS,
+  REROLL_GEMS,
   RARITY_MULT,
   RARITY_ORDER,
   SLOT_MAIN,
@@ -23,10 +25,15 @@ import {
   WEAPON_NAMES,
   ZONES_PER_DIFFICULTY,
 } from '../data/rpgData';
+import { DUNGEONS } from '../data/dungeonData';
+import { MONTHLY_DAYS } from '../data/shopData';
 import { WEAPON_KIND } from '../data/heroRig';
 import { LEASES, RIVAL_LORDS, type SpecialFight } from '../data/estateData';
+import { getNpcMaxLevel } from './format';
 import type {
   Bounty,
+  DungeonRun,
+  NpcDef,
   ClassId,
   ConsumableId,
   DerivedStats,
@@ -34,11 +41,13 @@ import type {
   EquipSlot,
   Gear,
   Goal,
+  Affix,
   Item,
   MonsterDef,
   Place,
   Rarity,
   SaveState,
+  Settings,
 } from '../types/game';
 
 type Rng = () => number;
@@ -50,11 +59,11 @@ const DIFFICULTY_GOLD = 10000;
 // Heroes outgrow the zone table early on, so each of the first worlds adds this much on top.
 // Levels come slower afterwards, so the extra growth stops there.
 const RAMP_WORLDS = 9;
-const HP_RAMP = 3;
+const HP_RAMP = 2.7;
 const ATK_RAMP = 1.7;
 // By then gold buys less power per world than monsters gain, so their HP grows this much slower
-const EASE_FROM_WORLD = 13;
-const HP_EASE = 0.83;
+const EASE_FROM_WORLD = 9;
+const HP_EASE = 0.86;
 export const KILLS_PER_STAGE = 8;
 /** Stages before the zone boss, per difficulty; the last entry covers everything above. */
 const STAGES = [30, 40, 50, 60];
@@ -63,7 +72,7 @@ const STAGE_HP = 14;
 const STAGE_ATK = 2.5;
 const STAGE_GOLD = 2;
 const STAGE_XP = 1.5;
-const HP_BASE = 3;
+const HP_BASE = 2;
 const ATK_BASE = 0.8;
 const BOSS_HP = 650;
 const BOSS_ATK = 3;
@@ -82,6 +91,7 @@ export interface Enemy {
   isBoss: boolean;
   elite: ElitePrefix | null;
   special: SpecialFight | null; // fought outside the stages
+  run: DungeonRun | null; // which dungeon wave this is
   speed: number;
   enraged: boolean;
   charge: number; // 0 = not charging, else 0..1
@@ -92,6 +102,9 @@ export interface Enemy {
 
 export const worldPower = (difficulty: number, zone: number) => difficulty * ZONES_PER_DIFFICULTY + zone;
 
+export const isWorldCleared = (s: SaveState, world: number): boolean =>
+  world < worldPower(s.difficulty, 0) || (world < worldPower(s.difficulty + 1, 0) && s.bossesDefeated.includes(world % ZONES_PER_DIFFICULTY));
+
 export const isZoneUnlocked = (s: SaveState, zone: number) => zone <= s.maxUnlockedZone;
 /** Buildings and guild members open by the furthest world reached. */
 export const isContentUnlocked = (s: SaveState, world: number): boolean =>
@@ -101,6 +114,12 @@ export const worldName = (world: number): string => {
   const difficulty = Math.floor(world / ZONES_PER_DIFFICULTY);
   return `${difficulty > 0 ? `[${difficultyName(difficulty)}] ` : ''}${ZONES[world % ZONES_PER_DIFFICULTY].name}`;
 };
+
+/** Who a contract may bring: anyone still missing whose world is open, or else someone hired who can still grow. */
+export function contractPool(s: SaveState): NpcDef[] {
+  const open = NPCS.filter((n) => isContentUnlocked(s, n.unlockZone) && !s.npcs[n.id].recruited);
+  return open.length > 0 ? open : NPCS.filter((n) => s.npcs[n.id].recruited && s.npcs[n.id].level < getNpcMaxLevel(n));
+}
 
 export const lastStage = (difficulty: number): number => STAGES[Math.min(difficulty, STAGES.length - 1)];
 /** The boss waits right after the last stage. */
@@ -140,6 +159,7 @@ export function createEnemy(
     isBoss,
     elite,
     special: null,
+    run: null,
     speed: (isBoss ? 0.75 : 0.55) * e.speed,
     enraged: false,
     charge: 0,
@@ -219,14 +239,21 @@ export function gainXp(s: SaveState, amount: number): SaveState {
   };
 }
 
-/** Class tier 0..2 (only meaningful once a class was picked). */
-export const classTier = (level: number) => Math.max(0, CLASS_LEVELS.filter((l) => level >= l).length - 1);
+/** Hero level the next promotion trial asks for; null without a class or at the top. */
+export const trialLevel = (s: Pick<SaveState, 'heroClass' | 'classTier'>): number | null => (s.heroClass && CLASS_LEVELS[s.classTier + 1]) || null;
+export const trialReady = (s: SaveState): boolean => s.heroLevel >= (trialLevel(s) ?? Infinity);
+export const promote = (s: SaveState): SaveState => (trialReady(s) ? { ...s, classTier: s.classTier + 1 } : s);
+
+// Promotions used to come with these levels; older saves keep what they had
+const oldClassTier = (s: SaveState) => (s.heroClass ? CLASS_LEVELS.slice(1, 3).filter((l) => s.heroLevel >= l).length : 0);
 
 export const addGold = (s: SaveState, gold: number): SaveState => ({
   ...s,
   gold: s.gold + gold,
   totalGoldEarned: s.totalGoldEarned + gold,
 });
+
+export const addRent = (s: SaveState, gold: number): SaveState => ({ ...addGold(s, gold), rentCollected: s.rentCollected + gold });
 
 /* ---------- Items ---------- */
 
@@ -239,6 +266,28 @@ export function pickWeighted(weights: Record<Rarity, number>, rng: Rng): Rarity 
   return 'legendary';
 }
 
+/** Different affixes each time, stronger with rarity. */
+function rollAffixes(rarity: Rarity, rng: Rng): Affix[] {
+  const pool = [...AFFIXES];
+  return Array.from({ length: RARITY_AFFIXES[rarity] }, () => {
+    const a = pool.splice(Math.floor(rng() * pool.length), 1)[0];
+    const quality = 1 + RARITY_ORDER.indexOf(rarity) * 0.25;
+    return { stat: a.stat, value: Math.round((a.min + rng() * (a.max - a.min)) * quality * 10) / 10 };
+  });
+}
+
+/** Rolls new affixes for a worn item. They wait on the item until the player takes or leaves them. */
+export function rerollAffixes(s: SaveState, slot: EquipSlot, rng: Rng = Math.random): SaveState | null {
+  const item = s.equipped[slot];
+  if (!item || s.gems < REROLL_GEMS[item.rarity]) return null;
+  return { ...s, gems: s.gems - REROLL_GEMS[item.rarity], equipped: { ...s.equipped, [slot]: { ...item, rolled: rollAffixes(item.rarity, rng) } } };
+}
+export function settleReroll(s: SaveState, slot: EquipSlot, take: boolean): SaveState {
+  if (!s.equipped[slot]?.rolled) return s;
+  const { rolled, ...item } = s.equipped[slot];
+  return { ...s, equipped: { ...s.equipped, [slot]: take ? { ...item, affixes: rolled! } : item } };
+}
+
 export function rollItem(power: number, source: keyof typeof DROP_WEIGHTS | Rarity, rng: Rng = Math.random): Item {
   const rarity = source in DROP_WEIGHTS ? pickWeighted(DROP_WEIGHTS[source as keyof typeof DROP_WEIGHTS], rng) : (source as Rarity);
   const slots = Object.keys(SLOT_MAIN) as EquipSlot[];
@@ -246,38 +295,30 @@ export function rollItem(power: number, source: keyof typeof DROP_WEIGHTS | Rari
   const main = SLOT_MAIN[slot];
   const roll = RARITY_MULT[rarity] * (0.9 + rng() * 0.2);
 
-  const pool = [...AFFIXES];
-  const affixes = Array.from({ length: RARITY_AFFIXES[rarity] }, () => {
-    const a = pool.splice(Math.floor(rng() * pool.length), 1)[0];
-    const quality = 1 + RARITY_ORDER.indexOf(rarity) * 0.25;
-    return { stat: a.stat, value: Math.round((a.min + rng() * (a.max - a.min)) * quality * 10) / 10 };
-  });
+  const affixes = rollAffixes(rarity, rng);
 
-  const prefix = AFFIXES.find((a) => a.stat === affixes[0].stat)!.prefix;
-  const material = ITEM_MATERIALS[power % ITEM_MATERIALS.length];
-  const base = ITEM_BASES[slot][Math.min(2, RARITY_ORDER.indexOf(rarity))];
-
-  return {
+  const item: Item = {
     id: `${Date.now().toString(36)}-${Math.floor(rng() * 1e9).toString(36)}`,
     slot,
     rarity,
     power,
-    name: rarity === 'legendary' ? LEGENDS[slot].name : `${prefix} ${material} ${base}`,
+    name: '',
     atk: Math.ceil(5 * Math.pow(2.9, power) * main.atk * roll),
     hp: Math.ceil(45 * Math.pow(2.7, power) * main.hp * roll),
     affixes,
   };
+  return { ...item, name: itemName(item, null) };
 }
 
 export const dropChance = (foe: Enemy, dropMult: number) =>
   foe.isBoss || foe.elite ? 1 : Math.min(0.6, BASE_DROP_CHANCE * dropMult);
 
-/** The save stores sword names; other classes read the same item as their own weapon. */
+/** Read from what the item is, not from the save, so old items follow new names and each class sees its own weapon. */
 export function itemName(item: Item, heroClass: ClassId | null): string {
-  if (item.slot !== 'weapon') return item.name;
-  const at = ITEM_BASES.weapon.findIndex((base) => item.name.endsWith(base));
-  if (at < 0) return item.name;
-  return item.name.slice(0, -ITEM_BASES.weapon[at].length) + WEAPON_NAMES[WEAPON_KIND[heroClass ?? 'novice']][at];
+  if (item.rarity === 'legendary') return LEGENDS[item.slot].name;
+  const bases = item.slot === 'weapon' ? WEAPON_NAMES[WEAPON_KIND[heroClass ?? 'novice']] : ITEM_BASES[item.slot];
+  const prefix = AFFIXES.find((a) => a.stat === item.affixes[0]?.stat)?.prefix ?? '';
+  return `${prefix} ${ITEM_MATERIALS[item.power % ITEM_MATERIALS.length]} ${bases[RARITY_ORDER.indexOf(item.rarity)]}`.trim();
 }
 
 export const gearLook = (equipped: SaveState['equipped']): Gear =>
@@ -370,12 +411,15 @@ export function goalValue(s: SaveState, goal: Goal): number {
   }
 }
 
+// Late levels take thousands of kills, so a reward is never worth more than this many kills per size
+const QUEST_XP_KILLS = 10;
+
 /** Gold and XP that a quest pays, scaled to how far the player has come. */
 export function questReward(s: SaveState, size: number): { gold: number; xp: number } {
   const zone = ZONES[s.maxUnlockedZone];
   return {
     gold: Math.floor(zone.baseGold * Math.pow(DIFFICULTY_GOLD, s.difficulty) * size),
-    xp: Math.floor(xpNeeded(s.heroLevel) * 0.02 * size),
+    xp: Math.floor(Math.min(xpNeeded(s.heroLevel) * 0.02, QUEST_XP_KILLS * createEnemy(s.maxUnlockedZone, 1, s.difficulty, false, () => 0.99).xp) * size),
   };
 }
 
@@ -442,6 +486,7 @@ export function claimableCount(s: SaveState): number {
 export interface OfflineReward {
   seconds: number;
   gold: number;
+  rent: number; // the part of the gold that tenants paid
   xp: number;
 }
 
@@ -454,9 +499,11 @@ export function offlineReward(s: SaveState, stats: DerivedStats, now: number): O
   const dps = stats.atk * stats.atkSpeed * (1 + (stats.critRate / 100) * (stats.critDmg / 100 - 1));
   // Half speed while away; 2s between fights keeps strong heroes from farming thousands per minute.
   const kills = (seconds / (foe.maxHp / dps + 2)) * 0.5;
+  const rent = Math.floor(stats.totalRentPerSec * seconds * 0.5);
   return {
     seconds,
-    gold: Math.floor(stats.totalRentPerSec * seconds * 0.5 + kills * foe.gold * stats.goldGainMult),
+    rent,
+    gold: rent + Math.floor(kills * foe.gold * stats.goldGainMult),
     xp: Math.floor(kills * foe.xp * stats.xpMult),
   };
 }
@@ -471,7 +518,8 @@ const isItem = (i: unknown): i is Item => {
     it.slot in SLOT_MAIN &&
     RARITY_ORDER.includes(it.rarity) &&
     [it.power, it.atk, it.hp].every(Number.isFinite) &&
-    Array.isArray(it.affixes)
+    Array.isArray(it.affixes) &&
+    (it.rolled === undefined || Array.isArray(it.rolled))
   );
 };
 
@@ -492,7 +540,19 @@ function readEstate(raw: Partial<SaveState>, init: SaveState): Partial<SaveState
     consumables: Object.fromEntries(Object.keys(init.consumables).map((id) => [id, whole(raw.consumables?.[id as ConsumableId])])) as SaveState['consumables'],
     dispatch: dispatch && team.length > 0 && RIVAL_LORDS.some((r) => r.id === dispatch.rivalId) ? { rivalId: dispatch.rivalId, npcIds: team, endsAt: num(dispatch.endsAt, 0) } : null,
     rankPoints: whole(raw.rankPoints),
+    dungeons: Object.fromEntries(
+      DUNGEONS.filter((d) => raw.dungeons?.[d.id]).map((d) => {
+        const log = raw.dungeons![d.id]!;
+        return [d.id, { best: whole(log.best), day: String(log.day), used: whole(log.used), extra: whole(log.extra) }];
+      })
+    ),
   };
+}
+
+function readSettings(raw: Partial<Settings> | undefined, init: Settings): Settings {
+  const kept = Object.entries(raw ?? {}).filter(([key, v]) => typeof v === typeof init[key as keyof Settings]);
+  const s = { ...init, ...Object.fromEntries(kept) };
+  return { ...s, volume: Math.min(1, num(s.volume, init.volume)), musicVolume: Math.min(1, num(s.musicVolume, init.musicVolume)) };
 }
 
 function readPlace(raw: Partial<Place>, difficulty: number): Place {
@@ -508,6 +568,10 @@ function readPlace(raw: Partial<Place>, difficulty: number): Place {
   };
 }
 
+const readInts = (v: unknown): number[] => (Array.isArray(v) ? v.filter((n) => Number.isInteger(n) && n >= 0) : []);
+// Saves from before rent was counted: about this much of all gold was rent
+const OLD_RENT_SHARE = 0.6;
+
 /** Merges any older or damaged save with today's defaults. Saves from before hero levels get a head start. */
 export function migrateSave({ places, ...raw }: Partial<SaveState> & { places?: Record<string, Partial<Place> | null> }): SaveState {
   const init = createInitialState();
@@ -520,6 +584,7 @@ export function migrateSave({ places, ...raw }: Partial<SaveState> & { places?: 
     heroStats: { ...init.heroStats, ...raw.heroStats },
     skillLevels: { ...init.skillLevels, ...raw.skillLevels },
     relics: { ...init.relics, ...raw.relics },
+    wishRelic: raw.wishRelic && RELICS[raw.wishRelic]?.rarity === 'legendary' ? raw.wishRelic : null,
     codex: { ...raw.codex },
     achievements: { ...raw.achievements },
     bounties: Array.isArray(raw.bounties) ? raw.bounties.filter((b) => BOUNTIES.some((t) => t.goal === b?.goal)) : [],
@@ -528,18 +593,30 @@ export function migrateSave({ places, ...raw }: Partial<SaveState> & { places?: 
     nickname: typeof raw.nickname === 'string' && raw.nickname.trim() ? raw.nickname.trim().slice(0, 14) : init.nickname,
     shop: {
       adFree: Boolean(raw.shop?.adFree),
-      monthlyPass: Boolean(raw.shop?.monthlyPass),
+      // The pass used to last for ever; it now runs out a month after the first load
+      monthlyUntil: num(raw.shop?.monthlyUntil, (raw.shop as { monthlyPass?: boolean } | undefined)?.monthlyPass ? Date.now() + MONTHLY_DAYS * 86_400_000 : 0),
       lastMonthlyGemDay: typeof raw.shop?.lastMonthlyGemDay === 'string' ? raw.shop.lastMonthlyGemDay : '',
       starterPack: Boolean(raw.shop?.starterPack),
-      growthPass: Boolean(raw.shop?.growthPass),
-      growthClaimed: Array.isArray(raw.shop?.growthClaimed) ? raw.shop.growthClaimed : [],
+      // One pass used to cover the six zones of the first difficulty
+      growthPasses: readInts(raw.shop?.growthPasses ?? ((raw.shop as { growthPass?: boolean } | undefined)?.growthPass ? [0] : [])),
+      growthClaimed: readInts(raw.shop?.growthClaimed),
+      gemPacksBought: readInts(raw.shop?.gemPacksBought),
       adCooldowns: { ...init.shop.adCooldowns, ...(raw.shop?.adCooldowns ?? {}) },
+      daily: {
+        day: String(raw.shop?.daily?.day ?? ''),
+        bought: Object.fromEntries(Object.entries(raw.shop?.daily?.bought ?? {}).map(([id, n]) => [id, whole(n)])),
+      },
     },
+    // Who had turned the sound off gets no music either
+    settings: readSettings(raw.muted ? { musicVolume: 0, ...raw.settings } : raw.settings, init.settings),
+    tutorials: Array.isArray(raw.tutorials) ? raw.tutorials.filter((id) => typeof id === 'string') : [],
     ...readEstate(raw, init),
   };
   for (const b of Object.values(s.buildings)) if (b.lease && !(b.lease in LEASES)) delete b.lease;
   s.gold = num(raw.gold, init.gold);
   s.totalGoldEarned = num(raw.totalGoldEarned, s.gold);
+  s.rentCollected = num(raw.rentCollected, s.totalGoldEarned * OLD_RENT_SHARE);
+  s.rank = Math.min(RANKS.length - 1, Math.floor(num(raw.rank, 0)));
   s.gems = num(raw.gems, 0);
   s.heroXp = num(raw.heroXp, 0);
   s.difficulty = Math.floor(num(raw.difficulty, 0));
@@ -562,6 +639,7 @@ export function migrateSave({ places, ...raw }: Partial<SaveState> & { places?: 
     s.bossKills = s.bossesDefeated.length;
     s.party = NPCS.filter((n) => s.npcs[n.id]?.recruited).slice(0, PARTY_MAX).map((n) => n.id);
   }
+  s.classTier = Math.min(CLASS_LEVELS.length - 1, Math.floor(num(raw.classTier, oldClassTier(s))));
   return fillBounties(s);
 }
 

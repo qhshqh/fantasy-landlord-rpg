@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, type CSSProperties } from 'react';
 import { ArrowUp, Sparkles } from 'lucide-react';
 import { EQUIPMENT_META, RARITY_META } from '../data/gameData';
-import { CHEST_GEMS, INVENTORY_MAX, RARITY_ORDER } from '../data/rpgData';
+import { CHEST_GEMS, INVENTORY_MAX, RARITY_ORDER, REROLL_GEMS } from '../data/rpgData';
 import type { EquipSlot, Rarity, SaveState } from '../types/game';
 import type { GameActions } from '../useGame';
 import { formatNum, getEquipCost, getEquipTierName } from '../utils/format';
@@ -17,6 +17,7 @@ const SIDES: [EquipSlot[], EquipSlot[]] = [
   ['helm', 'armor', 'boots'],
   ['weapon', 'cloak', 'ring'],
 ];
+const AUTO_SELL: SaveState['autoSell'][] = ['off', 'common', 'rare', 'epic', 'legendary'];
 const SLOT_NAMES: Record<EquipSlot, string> = { weapon: '무기', armor: '갑옷', helm: '투구', boots: '장화', ring: '반지', cloak: '망토' };
 
 export const GearPanel: React.FC<{ state: SaveState; actions: GameActions }> = ({ state, actions }) => {
@@ -29,8 +30,9 @@ export const GearPanel: React.FC<{ state: SaveState; actions: GameActions }> = (
   );
   // The clean-up button covers common and rare, or more when auto-sell is set higher
   const junkLimit = Math.max(1, RARITY_ORDER.indexOf(state.autoSell as Rarity));
-  const junkLabel = `${RARITY_META[RARITY_ORDER[junkLimit]].label} 이하`;
+  const junkLabel = state.autoSell === 'legendary' ? '모든 등급' : `${RARITY_META[RARITY_ORDER[junkLimit]].label} 이하`;
   const junk = bag.filter((i) => RARITY_ORDER.indexOf(i.rarity) <= junkLimit && !isUpgrade(state, i));
+  const autoSellLabel = state.autoSell === 'common' ? '일반' : junkLabel; // the button below sells at least 희귀 이하
   const sellJunk = () => {
     if (junkLimit > 1 && !window.confirm(`안 쓰는 ${junkLabel} 장비 ${junk.length}개를 모두 팔까요? 되돌릴 수 없습니다.`)) return;
     actions.sell(junk.map((i) => i.id));
@@ -74,6 +76,25 @@ export const GearPanel: React.FC<{ state: SaveState; actions: GameActions }> = (
             <b>{getEquipTierName(slot, level)}</b>
             <div className="muted-sm">비어 있음 · 사냥에서 얻은 장비를 착용하세요</div>
           </div>
+        )}
+        {worn?.rolled && (
+          <div className="reroll">
+            <div className="muted-sm">새 옵션이 나왔어요. 바꿀까요?</div>
+            <ItemDetail item={{ ...worn, affixes: worn.rolled }} compare={worn} heroClass={heroClass} />
+            <div className="btn-group">
+              <button className="btn-gold" onClick={() => actions.settleReroll(slot, true)}>
+                새 옵션으로
+              </button>
+              <button className="btn-outline" onClick={() => actions.settleReroll(slot, false)}>
+                그대로 두기
+              </button>
+            </div>
+          </div>
+        )}
+        {worn && (
+          <button className="btn-outline stone-btn" disabled={state.gems < REROLL_GEMS[worn.rarity]} onClick={() => actions.rerollAffixes(slot)}>
+            옵션 {worn.rolled ? '다시 뽑기' : '재설정'} <GameIcon name="ui-gem" size={18} /> <b>{REROLL_GEMS[worn.rarity]}</b>
+          </button>
         )}
         <div className="row-between forge-row">
           <div className="muted-sm">
@@ -150,17 +171,18 @@ export const GearPanel: React.FC<{ state: SaveState; actions: GameActions }> = (
           <GameIcon name="ui-gem" size={18} /> {CHEST_GEMS}
         </span>
       </button>
-      <div className="row-between bag-tools">
-        <label className="muted-sm">
-          자동 판매{' '}
-          <select value={state.autoSell} onChange={(e) => actions.setAutoSell(e.target.value as SaveState['autoSell'])}>
-            <option value="off">안 함</option>
-            <option value="common">일반</option>
-            <option value="rare">희귀 이하</option>
-            <option value="epic">영웅 이하</option>
-            <option value="legendary">전설 이하 (전부)</option>
-          </select>
-        </label>
+      <div className="card autosell">
+        <b>자동 판매</b>
+        <div className="set-tabs" role="group" aria-label="자동으로 팔 등급">
+          {AUTO_SELL.map((r) => (
+            <button key={r} aria-pressed={state.autoSell === r} style={{ '--tint': r === 'off' ? '#cbd5e1' : RARITY_META[r].color } as CSSProperties} onClick={() => actions.setAutoSell(r)}>
+              {r === 'off' ? '끄기' : RARITY_META[r].label}
+            </button>
+          ))}
+        </div>
+        <p>
+          {state.autoSell === 'off' ? '얻은 장비를 모두 가방에 넣어요.' : `새로 얻은 ${autoSellLabel} 장비를 바로 팔아요. 지금 낀 것보다 좋은 장비는 팔지 않아요.`}
+        </p>
         <button className="btn-outline" disabled={junk.length === 0} onClick={sellJunk}>
           안 쓰는 {junkLabel} {junk.length}개 판매 (+{formatNum(junk.reduce((n, i) => n + sellPrice(i), 0))}G)
         </button>

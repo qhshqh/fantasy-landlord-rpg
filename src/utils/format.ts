@@ -1,4 +1,4 @@
-import { BUILDINGS, EQUIPMENT_META, NPCS, RANKS } from '../data/gameData';
+import { BUILDINGS, EQUIPMENT_META, NPCS } from '../data/gameData';
 import { ELIXIR_BOSS_MULT, LEASES, RAID_RENT_MULT, TREND_RENT_MULT, type TrendDef } from '../data/estateData';
 import {
   CLASS_TIER_MULT,
@@ -19,7 +19,6 @@ import type {
   RelicId,
   SaveState,
 } from '../types/game';
-import { classTier } from './rpg';
 
 const FORGE_ITEM_BONUS = 0.04; // each forge level also strengthens the item worn in that slot
 
@@ -77,12 +76,20 @@ const npcLevelMult = (level: number) => 1 + (level - 1) * NPC_LEVEL_GROWTH;
 export const getNpcMaxLevel = (npc: NpcDef): number => NPC_MAX_LEVEL[npc.rarity];
 
 /** The guild member's bonus line with the numbers it has grown to at this level. */
+/** 299.2 -> "5:00" */
+export const clock = (seconds: number): string => {
+  const s = Math.ceil(seconds);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
 export const npcBonusText = (npc: NpcDef, level: number): string =>
   npc.bonusDesc.replace(/[\d.]+/g, (n) => String(Math.round(Number(n) * npcLevelMult(level) * 10) / 10));
 
+export const hasMonthlyPass = (s: SaveState, now = Date.now()): boolean => (s.shop?.monthlyUntil ?? 0) > now;
+
 export function computeDerivedStats(
   state: SaveState,
-  buffs: { blessing: boolean; goldRush: boolean; frenzy: boolean; elixir?: boolean; food?: boolean; trend?: TrendDef }
+  buffs: { blessing: boolean; goldRush: boolean; frenzy: boolean; elixir?: boolean; food?: boolean; study?: boolean; trend?: TrendDef }
 ): DerivedStats {
   const forge = state.equipment;
   const codexSteps = Object.values(state.codex).reduce(
@@ -98,7 +105,7 @@ export function computeDerivedStats(
     atkPct: codexSteps * 0.5 + achievementTiers,
     hpPct: achievementTiers,
     hpRegen: 2 + forge.helm * 2,
-    critRate: 8 + forge.ring * 1.6,
+    critRate: 5 + forge.ring * 0.1,
     critDmg: 160 + forge.ring * 7 + forge.boots * 3,
     skillDmgPct: forge.ring * 8,
     atkSpeedPct: forge.boots * 1.2,
@@ -127,13 +134,13 @@ export function computeDerivedStats(
   for (const key of Object.keys(HERO_STATS) as HeroStat[]) addBonus(HERO_STATS[key].bonus, state.heroStats[key]);
   for (const key of Object.keys(RELICS) as RelicId[]) addBonus(RELICS[key].bonus, state.relics[key]);
   if (state.shop?.adFree) pct.globalRentPct += 15;
-  if (state.shop?.monthlyPass) {
+  if (hasMonthlyPass(state)) {
     pct.globalRentPct += 10;
     pct.xpPct += 15;
   }
   if (state.shop?.starterPack) pct.atkPct += 20;
   const heroClass = state.heroClass ? CLASSES[state.heroClass] : null;
-  const tierMult = CLASS_TIER_MULT[classTier(state.heroLevel)];
+  const tierMult = CLASS_TIER_MULT[state.classTier];
   if (heroClass) addBonus(heroClass.bonus, tierMult);
 
   // Building passives
@@ -209,7 +216,7 @@ export function computeDerivedStats(
   // Apply temporary combat buffs
   if (buffs.blessing) {
     pct.atkSpeedPct += 50;
-    pct.critRate += 25;
+    pct.critRate += 10;
   }
   if (buffs.frenzy) {
     pct.atkPct += 45;
@@ -222,15 +229,6 @@ export function computeDerivedStats(
   const finalCritRate = Math.min(90, pct.critRate);
   const atkSpeed = Math.min(3.5, 1.05 * (1 + pct.atkSpeedPct / 100));
   const goldGainMult = (1 + pct.goldGainPct / 100) * (buffs.goldRush ? 2 : 1);
-
-  // Determine rank index
-  let rankIndex = 0;
-  for (let i = RANKS.length - 1; i >= 0; i--) {
-    if (state.totalGoldEarned >= RANKS[i].minGoldEarned) {
-      rankIndex = i;
-      break;
-    }
-  }
 
   return {
     maxHp,
@@ -245,8 +243,8 @@ export function computeDerivedStats(
     totalRentPerSec,
     buildingRents,
     buildingSynergies,
-    rankIndex,
-    xpMult: 1 + pct.xpPct / 100,
+    rankIndex: state.rank,
+    xpMult: (1 + pct.xpPct / 100) * (buffs.study ? 2 : 1),
     dropMult: 1 + pct.dropPct / 100,
     cooldownMult: (1 - (state.relics.hourglass ?? 0) * 0.01) * (1 - (heroClass?.cooldownPct ?? 0) / 100),
     powers: (Object.keys(LEGENDS) as EquipSlot[])

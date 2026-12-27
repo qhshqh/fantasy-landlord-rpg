@@ -29,8 +29,9 @@ export const RAID_GEMS = { min: 10, max: 25 };
 export const SPECIAL_BOSSES = {
   raid: { title: '습격대장', hp: 12, atk: 1.5 },
   gate: { title: '균열의', hp: 25, atk: 1.8 },
+  trial: { title: '승급 심사', hp: 100, atk: 2 },
 };
-export type SpecialFight = keyof typeof SPECIAL_BOSSES;
+export type SpecialFight = keyof typeof SPECIAL_BOSSES | 'dungeon';
 export const GATE_BOXES = 10;
 export const GATE_GEMS = 15;
 
@@ -99,6 +100,7 @@ export const TICKET_SEC = 600;
 
 export const DISPATCH_MAX = 3;
 export const DISPATCH_MS = 2 * 3600_000;
+export const RUSH_MS_PER_GEM = 180_000; // 40 gems for a whole trip, well above the 20 or so it can bring back
 export const RARITY_POWER: Record<Rarity, number> = { common: 1, rare: 1.5, epic: 2.3, legendary: 3.5 };
 
 export interface RivalLord {

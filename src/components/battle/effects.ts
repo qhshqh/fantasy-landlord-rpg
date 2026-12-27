@@ -1,4 +1,7 @@
+import { art } from '../../data/townData';
+import type { VfxEffect } from '../../types/game';
 import type { Camera } from './camera';
+import { image } from './sprites';
 import { draw, glow, gold, label, oval, white, type Ctx, type Scene } from './art';
 
 function burst(c:Ctx,p:number,color:string,count:number) {
@@ -15,6 +18,47 @@ function burst(c:Ctx,p:number,color:string,count:number) {
   c.restore();
 }
 
+/** Where a painted effect sits: its size on the stage, and which height of its cell lands on the ground or on the blow. */
+interface Sheet { size: number; at: number; ground?: boolean; from?: [number, number] }
+export const SHEETS: Partial<Record<VfxEffect['kind'], Sheet>> = {
+  slash: { size: 330, at: 0.6 },
+  meteor: { size: 290, at: 0.78, ground: true, from: [130, -190] },
+  blessing: { size: 250, at: 0.86, ground: true },
+  frenzy: { size: 300, at: 0.48 },
+  hit: { size: 230, at: 0.5 },
+  thunder: { size: 300, at: 0.92, ground: true },
+  ult_knight: { size: 360, at: 0.82, ground: true, from: [0, -120] },
+  ult_berserker: { size: 330, at: 0.47 },
+  ult_mage: { size: 350, at: 0.83, ground: true },
+  ult_shadow: { size: 360, at: 0.5 },
+};
+const GROUND = 298;
+const CELL = 512;
+const FRAMES = 4;
+
+/** Plays the four painted moments of an effect, melting each into the next. `from` is where the first one flies in from. */
+function play(c: Ctx, kind: VfxEffect['kind'], { size, at, ground, from }: Sheet, y: number, p: number) {
+  const img = image(art.fx(kind));
+  if (!img) return;
+  const time = p * FRAMES;
+  const frame = Math.min(FRAMES - 1, Math.floor(time));
+  const part = time - frame;
+  const last = frame === FRAMES - 1;
+  const melt = last ? 0 : Math.max(0, (part - 0.65) / 0.35);
+  const cell = (n: number, alpha: number, dx = 0, dy = 0) => {
+    if (alpha <= 0) return;
+    c.globalAlpha = alpha;
+    c.drawImage(img, (n % 2) * CELL, Math.floor(n / 2) * CELL, CELL, CELL, dx - size / 2, dy - size * at, size, size);
+  };
+  if (ground) c.translate(0, GROUND - y);
+  const away = frame === 0 && from ? 1 - part : 0;
+  cell(frame, last ? 1 - part : 1 - melt, (from?.[0] ?? 0) * away, (from?.[1] ?? 0) * away);
+  cell(frame + 1, melt);
+  // A second, additive pass makes the peak shine even over a bright sky
+  c.globalCompositeOperation = 'lighter';
+  cell(frame, last ? 0 : 0.45 * (1 - melt), (from?.[0] ?? 0) * away, (from?.[1] ?? 0) * away);
+}
+
 export function effects(c:Ctx,s:Scene,calm:boolean, cam: Camera) {
   for(const fx of s.vfx){
     const p=Math.min(1,Math.max(0,1-fx.life/fx.maxLife));
@@ -24,6 +68,12 @@ export function effects(c:Ctx,s:Scene,calm:boolean, cam: Camera) {
     c.globalAlpha=calm?.38*(1-p):1-p*p;
     if(calm && fx.kind!=='loot' && fx.kind!=='coin') {
       oval(c,0,0,34,26,'',color);
+      c.restore();
+      continue;
+    }
+    const sheet=SHEETS[fx.kind];
+    if(sheet) {
+      play(c,fx.kind,sheet,fx.y,p);
       c.restore();
       continue;
     }
@@ -46,60 +96,11 @@ export function effects(c:Ctx,s:Scene,calm:boolean, cam: Camera) {
         else burst(c,p,color,14);
         break;
       }
-      case 'meteor':
-        if(p<.65) {
-          c.translate((.65-p)*160,(p-.65)*310);
-          draw(c,'M-18 -10L77 -132 16 8Z',color,'');
-          glow(c,0,0,49,color);
-          oval(c,0,0,18,18,white,color,5);
-        } else burst(c,(p-.65)/.35,color,22);
-        break;
-      case 'slash':
-      case 'ult_shadow':
-        for(let i=0;i<(fx.kind==='slash'?1:5);i++){
-          c.rotate(i?2.4:p-.6);
-          draw(c,'M-86 44Q18 20 86 -56Q30 30 -86 44Z',white,color,3);
-        }
-        burst(c,p,color,7);
-        break;
-      case 'thunder':
-      case 'ult_mage':
-        for(let i=0;i<(fx.kind==='thunder'?1:4);i++){
-          c.rotate(i?Math.PI/2:0);
-          draw(c,'M30 -230L-25 -94 4 -99 -21 -48 0 -50 -5 10 31 -75 9 -70 39 -121 7 -113Z',white,color,4);
-        }
-        burst(c,p,color,15);
-        break;
-      case 'blessing':
-        draw(c,'M0 -43V-8M-17 -26H17','',color,8);
-        oval(c,0,0,25+p*48,12+p*18,'',color,4);
-        break;
-      case 'ult_knight': {
-        const fall=Math.min(1,p/.3);
-        if(fall===1) burst(c,(p-.3)/.7,color,22);
-        c.translate(0,(fall-1)*190);
-        draw(c,'M0 50L-13 24V-92H-40V-106H-7V-142H7V-106H40V-92H13V24Z',white,color,5);
-        break;
-      }
-      case 'ult_berserker':
-        c.rotate(p*5);
-        draw(c,'M-72 -64L72 64M72 -64L-72 64','',color,12);
-        burst(c,p,color,28);
-        break;
       case 'death':
         burst(c,p,color,26);
         break;
-      case 'frenzy':
-        c.rotate(2*p);
-        burst(c,p,color,15);
-        break;
-      case 'hit':
-        if(p<.35) oval(c,0,0,30*(1-p),24*(1-p),white);
-        c.scale(.8,.8);
-        burst(c,p,color,10);
-        break;
     }
-    if(!calm && fx.kind!=='meteor') glow(c,0,0,36,color,.45);
+    if(!calm) glow(c,0,0,36,color,.45);
     c.restore();
   }
   for(const ft of s.floatingTexts){

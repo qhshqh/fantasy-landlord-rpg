@@ -37,7 +37,7 @@ export function hero(c: Ctx, s: Scene, t: number, calm: boolean): void {
   if (shines(s.gear.boots)) boots(c, RARITY_META[s.gear.boots].color, t, speed);
   if (pose) {
     // The sprite carries headroom for tall weapons, so scale by the body inside it
-    const height = ((HERO_RIG.height + s.heroTier * 4) * pose.height) / ((HERO_RIG.feet - HERO_RIG.top) * SPRITE_SCALE);
+    const height = ((HERO_RIG.height + s.heroTier * 2) * pose.height) / ((HERO_RIG.feet - HERO_RIG.top) * SPRITE_SCALE);
     const { weapon, armor } = s.gear;
     const still = swing.phase === 'idle' ? 1 : 0;
     const bend = -0.09 * hurt + still * 0.012 * Math.sin(t * 2.1);

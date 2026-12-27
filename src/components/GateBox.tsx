@@ -5,7 +5,7 @@ import type { SaveState } from '../types/game';
 import type { GameActions } from '../useGame';
 import type { BoxPrize } from '../utils/estate';
 import { boxLevel, scoreGainPct } from '../utils/estate';
-import { formatNum } from '../utils/format';
+import { formatNum, hasMonthlyPass } from '../utils/format';
 import { itemName, sellPrice } from '../utils/rpg';
 import { GameIcon } from './GameIcon';
 import { ItemDetail } from './ItemDetail';
@@ -19,6 +19,7 @@ interface BoxProps {
 export function BoxButton({ state, actions }: BoxProps) {
   const level = boxLevel(state.boxesOpened);
   const next = BOX_LEVELS[level];
+  const autoBox = state.autoBox && hasMonthlyPass(state);
   return (
     <div className="box-bar">
       <button className="btn-gold box-open" disabled={state.gateBoxes < 1 || state.boxItem !== null} onClick={actions.openBox}>
@@ -31,7 +32,7 @@ export function BoxButton({ state, actions }: BoxProps) {
           </small>
         </span>
       </button>
-      <button className={`auto-toggle ${state.autoBox && state.shop.monthlyPass ? 'active' : ''}`} aria-pressed={state.autoBox && state.shop.monthlyPass} onClick={actions.toggleAutoBox} aria-label="상자 연속 자동 개봉">
+      <button className={`auto-toggle ${autoBox ? 'active' : ''}`} aria-pressed={autoBox} onClick={actions.toggleAutoBox} aria-label="상자 연속 자동 개봉">
         <Repeat size={14} /> 연속
       </button>
     </div>
@@ -71,7 +72,7 @@ export function BoxPrizeCard({ state, prize, actions }: BoxProps & { prize: BoxP
         <span style={{ color: RARITY_META[prize.item.rarity].color }}>{itemName(prize.item, state.heroClass)}</span>
       ) : (
         <>
-          <GameIcon name={prize.kind === 'gold' ? 'ui-gold' : 'ui-gem'} size={26} /> {prize.kind === 'gold' ? `잭팟! +${formatNum(prize.amount)}G` : `보석 +${prize.amount}`}
+          <GameIcon name={prize.kind === 'gold' ? 'ui-gold' : 'ui-gem'} size={26} /> {prize.kind === 'gold' ? `잭팟! +${formatNum(prize.amount)}G` : `다이아 +${prize.amount}`}
         </>
       )}
     </div>

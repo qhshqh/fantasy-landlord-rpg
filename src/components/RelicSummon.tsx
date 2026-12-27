@@ -7,7 +7,7 @@ import { sfx } from '../utils/sound';
 import { GameIcon } from './GameIcon';
 
 const ORDER: Rarity[] = ['common', 'rare', 'epic', 'legendary'];
-const CHARGE_MS = 1500;
+const CHARGE_MS = 1500; // the summon-charge sound lasts as long
 /** How long a card is admired before the next one turns. */
 const PAUSE_MS: Record<Rarity, number> = { common: 170, rare: 240, epic: 620, legendary: 1100 };
 const SPARKS = 18;
@@ -21,7 +21,7 @@ interface Props {
 const rarityOf = (r: RelicPullResult) => RELICS[r.id].rarity;
 
 function resultText({ refunded, prevLevel, newLevel }: RelicPullResult): string {
-  if (refunded) return '만렙 · 보석 +5';
+  if (refunded) return '만렙 · 다이아 +5';
   return prevLevel === 0 ? 'NEW!' : `Lv.${prevLevel} → ${newLevel}`;
 }
 
@@ -39,7 +39,7 @@ export function RelicSummon({ results, again, onClose }: Props) {
       doneRef.current?.focus();
       return;
     }
-    if (charging) sfx.summonCharge(CHARGE_MS / 1000);
+    if (charging) sfx.summonCharge();
     const wait = charging ? CHARGE_MS : opened === 0 ? 420 : PAUSE_MS[rarityOf(results[opened - 1])];
     const id = setTimeout(() => {
       if (charging) sfx.summonBurst();

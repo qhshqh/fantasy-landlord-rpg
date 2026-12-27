@@ -1,20 +1,22 @@
 import React from 'react';
-import { Lock, RotateCcw } from 'lucide-react';
+import { Lock, RotateCcw, Swords } from 'lucide-react';
 import { SKILLS } from '../data/gameData';
 import {
   CLASS_CHANGE_GEMS,
   CLASS_LEVELS,
+  CLASS_TIER_MULT,
   CLASSES,
   HERO_STATS,
   MAX_SKILL_LEVEL,
   SKILL_DMG_PER_LEVEL,
   STAT_RESET_GEMS,
+  TRIALS,
 } from '../data/rpgData';
 import { art, skillIcon } from '../data/townData';
 import type { ClassId, DerivedStats, HeroStat, SaveState } from '../types/game';
 import type { GameActions } from '../useGame';
 import { formatNum } from '../utils/format';
-import { classTier, gearLook, knownSkill, xpNeeded } from '../utils/rpg';
+import { gearLook, knownSkill, trialLevel, trialReady, xpNeeded } from '../utils/rpg';
 import { GameIcon } from './GameIcon';
 import { HeroFigure } from './HeroFigure';
 
@@ -22,12 +24,13 @@ interface Props {
   state: SaveState;
   stats: DerivedStats;
   actions: GameActions;
+  onFight: () => void;
 }
 
-export const HeroPanel: React.FC<Props> = ({ state, stats, actions }) => {
+export const HeroPanel: React.FC<Props> = ({ state, stats, actions, onFight }) => {
   const heroClass = state.heroClass ? CLASSES[state.heroClass] : null;
   const canChoose = state.heroLevel >= CLASS_LEVELS[0];
-  const nextTier = CLASS_LEVELS.find((l) => state.heroLevel < l);
+  const nextTrial = trialLevel(state);
   const need = xpNeeded(state.heroLevel);
 
   const sheet: [string, string, string][] = [
@@ -50,7 +53,7 @@ export const HeroPanel: React.FC<Props> = ({ state, stats, actions }) => {
         <HeroFigure className="hero-portrait" heroClass={state.heroClass} gear={gearLook(state.equipped)} />
         <div className="row-between">
           <b className="gold-text">
-            Lv.{state.heroLevel} {heroClass ? heroClass.tierNames[classTier(state.heroLevel)] : '모험가'}
+            Lv.{state.heroLevel} {heroClass ? heroClass.tierNames[state.classTier] : '모험가'}
           </b>
           <span className="muted-sm">
             경험치 {formatNum(state.heroXp)} / {formatNum(need)}
@@ -100,12 +103,34 @@ export const HeroPanel: React.FC<Props> = ({ state, stats, actions }) => {
 
       <div className="section-title">
         <span>
-          직업 <span className="muted-sm">직업 능력은 승급하면 1.8배, 2.6배로 커집니다</span>
+          직업 <span className="muted-sm">승급하면 직업 능력이 최대 {CLASS_TIER_MULT[CLASS_TIER_MULT.length - 1]}배까지 커집니다</span>
         </span>
         <span className="muted-sm">
-          {nextTier ? `Lv.${nextTier}에 ${heroClass ? '승급' : '전직'}` : '최고 단계 달성'}
+          {!heroClass ? `Lv.${CLASS_LEVELS[0]}에 전직` : `승급 ${state.classTier + 1} / ${CLASS_LEVELS.length}단계`}
         </span>
       </div>
+      {heroClass && nextTrial && (
+        <div className="card trial-card">
+          <img src={art.monster(TRIALS[state.classTier].boss.name)} alt="" />
+          <div className="grow">
+            <small>승급 심사 · {TRIALS[state.classTier].boss.name}</small>
+            <b style={{ color: heroClass.color }}>{heroClass.tierNames[state.classTier + 1]}</b>
+            <p>
+              직업 능력 {CLASS_TIER_MULT[state.classTier]}배 → {CLASS_TIER_MULT[state.classTier + 1]}배
+            </p>
+            <button
+              className="btn-gold"
+              disabled={!trialReady(state)}
+              onClick={() => {
+                actions.startTrial();
+                onFight();
+              }}
+            >
+              {trialReady(state) ? <Swords size={14} /> : <Lock size={12} />} {trialReady(state) ? '심사 도전' : `Lv.${nextTrial} 필요`}
+            </button>
+          </div>
+        </div>
+      )}
       <div className="two-col">
         {(Object.keys(CLASSES) as ClassId[]).map((id) => {
           const c = CLASSES[id];
@@ -114,8 +139,8 @@ export const HeroPanel: React.FC<Props> = ({ state, stats, actions }) => {
           return (
             <div key={id} className={`card class-card ${canChoose ? '' : 'locked'}`} style={current ? { borderColor: c.color } : undefined}>
               <div className="class-art">
-                <img src={art.classArt(id)} alt="" loading="lazy" />
-                <b style={{ color: c.color }}>{c.tierNames[0]}</b>
+                <img src={art.classArt(id, current ? state.classTier : 0)} alt="" loading="lazy" />
+                <b style={{ color: c.color }}>{c.tierNames[current ? state.classTier : 0]}</b>
               </div>
               <div className="muted-sm">승급: {c.tierNames.slice(1).join(' → ')}</div>
               <div className="muted-sm">{c.desc}</div>
