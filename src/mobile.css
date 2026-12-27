@@ -21,8 +21,8 @@
   /* One slim line: rank, gold, gems, sound */
   .top-header { flex-wrap: nowrap; gap: 6px; padding: 5px 8px; border-width: 0 0 1px; border-radius: 0; box-shadow: none; }
   .brand-crest, .brand-title { display: none; }
-  .rank-pill { margin: 0; white-space: nowrap; }
-  .resource-bar { display: flex; flex: 1; flex-wrap: nowrap; justify-content: flex-end; width: auto; gap: 6px; }
+  .rank-pill { margin: 0; white-space: nowrap; flex-shrink: 0; font-size: 0.68rem; padding: 2px 7px; }
+  .resource-bar { display: flex; flex: 1; min-width: 0; flex-wrap: nowrap; justify-content: flex-end; width: auto; gap: 5px; }
   .brand-group { flex-shrink: 1; min-width: 0; }
   .brand-group > div:last-child { min-width: 0; }
   .rank-pill svg { display: none; }

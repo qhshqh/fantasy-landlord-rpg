@@ -162,6 +162,13 @@ const TownScene: React.FC<Props & { town: number; enter: number; onTurn: (step: 
     });
   };
 
+  // Always re-center camera and close stale sheets when switching between Town 1 & Town 2
+  useEffect(() => {
+    setPick(null);
+    setOverlap(null);
+    resetOverview();
+  }, [town]);
+
   const zoomAt = (factor: number, cx?: number, cy?: number) => {
     const frame = frameRef.current;
     if (!frame) return;

@@ -193,9 +193,13 @@ export const RankingModal: React.FC<Props> = ({ state, stats, onSetNickname, onC
                       <b style={{ color: row.isMe ? '#ffe6a3' : '#f1f5f9' }}>{row.name}</b>
                       {row.isMe && <span className="badge badge-match">나</span>}
                     </div>
-                    <div className="muted-sm">
-                      <Crown size={10} style={{ verticalAlign: -1, marginRight: 3 }} />
-                      {row.title} · {stageLabel(row.progress)}
+                    <div className="muted-sm" style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                      <span style={{ whiteSpace: 'nowrap' }}>
+                        <Crown size={10} style={{ verticalAlign: -1, marginRight: 3 }} />
+                        {row.title}
+                      </span>
+                      <span>·</span>
+                      <span style={{ whiteSpace: 'nowrap', wordBreak: 'keep-all' }}>{stageLabel(row.progress)}</span>
                     </div>
                   </div>
                 </div>

@@ -695,12 +695,11 @@ select:focus-visible {
 .tally b { font-family: var(--font-title); font-size: 1.25rem; font-weight: 400; color: #ffe6a3; }
 
 /* Filters: one row that scrolls sideways instead of a wall of buttons */
-.chips { display: flex; gap: 6px; margin: 0 -10px; padding: 2px 10px; overflow-x: auto; scrollbar-width: none; }
-.chips::-webkit-scrollbar { display: none; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0; }
 .chip {
   flex-shrink: 0;
-  min-height: 38px;
-  padding: 0 14px;
+  min-height: 34px;
+  padding: 0 11px;
   font: inherit;
   font-size: 0.8rem;
   font-weight: 700;
@@ -1272,7 +1271,7 @@ select:focus-visible {
 .town-zoom .icon-btn { background: rgba(12, 14, 22, 0.85); }
 .town-sheet {
   position: absolute;
-  top: 10px;
+  top: 56px;
   right: 10px;
   bottom: 10px;
   width: min(310px, calc(100% - 20px));
