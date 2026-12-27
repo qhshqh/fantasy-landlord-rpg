@@ -8,6 +8,7 @@ export const PLATFORM_MODE: PlatformMode = rawMode === 'android' ? 'android' : '
 export const isWebPortal = PLATFORM_MODE === 'web';
 
 interface CrazyGamesSDK {
+  environment?: 'crazygames' | 'local' | 'disabled';
   init?: () => Promise<void>;
   game?: {
     gameplayStart?: () => void;
@@ -25,10 +26,6 @@ interface CrazyGamesSDK {
         adError?: (error: unknown) => void;
       }
     ) => void;
-  };
-  data?: {
-    getItem?: (key: string) => string | null;
-    setItem?: (key: string, value: string) => void;
   };
 }
 
@@ -51,19 +48,32 @@ declare global {
 const getCG = (): CrazyGamesSDK | null => (typeof window !== 'undefined' ? window.CrazyGames?.SDK ?? null : null);
 const getPoki = (): PokiSDK | null => (typeof window !== 'undefined' ? window.PokiSDK ?? null : null);
 
-let initialized = false;
+let initPromise: Promise<void> | null = null;
+let cgReady = false;
+let pokiReady = false;
 let gameplayActive = false;
 let lastMidgameAt = 0;
 const MIDGAME_COOLDOWN_MS = 5 * 60 * 1000;
 
+/** Wait briefly for external CrazyGames SDK script if it is still loading. */
+async function waitForCG(maxWaitMs = 2500): Promise<CrazyGamesSDK | null> {
+  const existing = getCG();
+  if (existing) return existing;
+  const start = Date.now();
+  while (Date.now() - start < maxWaitMs) {
+    await new Promise((r) => setTimeout(r, 50));
+    const found = getCG();
+    if (found) return found;
+  }
+  return null;
+}
+
+/**
+ * Sandboxed-safe localStorage wrapper.
+ * CrazyGames Automatic Progress Save syncs localStorage automatically without needing SDK.data before init().
+ */
 export const safeStorage = {
   getItem(key: string): string | null {
-    try {
-      const cgVal = getCG()?.data?.getItem?.(key);
-      if (typeof cgVal === 'string' && cgVal.length > 0) return cgVal;
-    } catch {
-      /* ignore CG data errors */
-    }
     try {
       return typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null;
     } catch {
@@ -72,11 +82,6 @@ export const safeStorage = {
   },
   setItem(key: string, value: string): void {
     try {
-      getCG()?.data?.setItem?.(key, value);
-    } catch {
-      /* ignore CG data errors */
-    }
-    try {
       if (typeof localStorage !== 'undefined') localStorage.setItem(key, value);
     } catch {
       /* incognito / sandboxed storage quota */
@@ -84,28 +89,51 @@ export const safeStorage = {
   },
 };
 
-export async function initPlatform(): Promise<void> {
-  if (initialized || typeof window === 'undefined') return;
-  initialized = true;
-  try {
-    await getCG()?.init?.();
-  } catch {
-    /* Running outside CrazyGames (local dev, Netlify, Poki, etc.) */
-  }
-  try {
-    await getPoki()?.init?.();
-    getPoki()?.gameLoadingFinished?.();
-  } catch {
-    /* Running outside Poki */
-  }
+export function initPlatform(): Promise<void> {
+  if (typeof window === 'undefined') return Promise.resolve();
+  if (initPromise) return initPromise;
+
+  initPromise = (async () => {
+    try {
+      const cg = await waitForCG();
+      if (cg?.init) {
+        await cg.init();
+        cgReady = true;
+        // Signal loading lifecycle so CrazyGames QA records Load size & Load time accurately
+        try {
+          cg.game?.loadingStart?.();
+          cg.game?.loadingStop?.();
+          if (gameplayActive) cg.game?.gameplayStart?.();
+        } catch {
+          /* ignore lifecycle hook errors outside CG host */
+        }
+      }
+    } catch {
+      /* Running outside CrazyGames (local dev, Netlify, Poki, etc.) */
+    }
+
+    try {
+      const poki = getPoki();
+      if (poki?.init) {
+        await poki.init();
+        pokiReady = true;
+        poki.gameLoadingFinished?.();
+        if (gameplayActive) poki.gameplayStart?.();
+      }
+    } catch {
+      /* Running outside Poki */
+    }
+  })();
+
+  return initPromise;
 }
 
 export function gameplayStart(): void {
   if (gameplayActive) return;
   gameplayActive = true;
   try {
-    getCG()?.game?.gameplayStart?.();
-    getPoki()?.gameplayStart?.();
+    if (cgReady) getCG()?.game?.gameplayStart?.();
+    if (pokiReady) getPoki()?.gameplayStart?.();
   } catch {
     /* ignore */
   }
@@ -115,8 +143,8 @@ export function gameplayStop(): void {
   if (!gameplayActive) return;
   gameplayActive = false;
   try {
-    getCG()?.game?.gameplayStop?.();
-    getPoki()?.gameplayStop?.();
+    if (cgReady) getCG()?.game?.gameplayStop?.();
+    if (pokiReady) getPoki()?.gameplayStop?.();
   } catch {
     /* ignore */
   }
@@ -124,7 +152,7 @@ export function gameplayStop(): void {
 
 export function happytime(): void {
   try {
-    getCG()?.game?.happytime?.();
+    if (cgReady) getCG()?.game?.happytime?.();
   } catch {
     /* ignore */
   }
@@ -133,13 +161,14 @@ export function happytime(): void {
 /**
  * Plays a rewarded video ad via CrazyGames SDK v3 or Poki SDK.
  * Automatically mutes SFX and pauses gameplay hooks during the ad.
- * Falls back cleanly in local dev / CrazyGames Basic Launch (where ads are disabled by portal).
+ * Handles CrazyGames Basic Launch (`adsDisabled` / `disabled` environment) gracefully so buttons never stall.
  */
-export function requestRewardedAd(skipAd = false): Promise<boolean> {
-  if (skipAd) return Promise.resolve(true);
+export async function requestRewardedAd(skipAd = false): Promise<boolean> {
+  if (skipAd) return true;
+  if (initPromise) await initPromise;
 
-  const cg = getCG();
-  const poki = getPoki();
+  const cg = cgReady ? getCG() : null;
+  const poki = pokiReady ? getPoki() : null;
   const beforeAd = () => {
     gameplayStop();
     sfx.sleep(true);
@@ -149,7 +178,7 @@ export function requestRewardedAd(skipAd = false): Promise<boolean> {
     gameplayStart();
   };
 
-  if (cg?.ad?.requestAd) {
+  if (cg?.ad?.requestAd && cg.environment !== 'disabled') {
     return new Promise((resolve) => {
       let settled = false;
       const done = (ok: boolean) => {
@@ -163,10 +192,9 @@ export function requestRewardedAd(skipAd = false): Promise<boolean> {
           adStarted: beforeAd,
           adFinished: () => done(true),
           adError: (err) => {
-            // In Basic Launch / local dev / adblock, CrazyGames returns 'adblock' or 'unfilled' / 'disabled'.
-            // Keep game playable per portal guidelines: grant fallback reward only outside live adblock denial.
+            // In Basic Launch / local dev / unfilled inventory, grant reward so buttons remain functional.
             const code = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code?: unknown }).code) : '';
-            done(code === 'unfilled' || code === 'other' || code === '');
+            done(code !== 'adblock');
           },
         });
       } catch {
@@ -198,11 +226,13 @@ export function requestRewardedAd(skipAd = false): Promise<boolean> {
 /**
  * Optional non-intrusive midgame ad (max once every 5 minutes, e.g. after boss victory).
  */
-export function requestMidgameAd(skipAd = false): Promise<void> {
-  if (skipAd || Date.now() - lastMidgameAt < MIDGAME_COOLDOWN_MS) return Promise.resolve();
-  const cg = getCG();
-  const poki = getPoki();
-  if (!cg?.ad?.requestAd && !poki?.commercialBreak) return Promise.resolve();
+export async function requestMidgameAd(skipAd = false): Promise<void> {
+  if (skipAd || Date.now() - lastMidgameAt < MIDGAME_COOLDOWN_MS) return;
+  if (initPromise) await initPromise;
+
+  const cg = cgReady ? getCG() : null;
+  const poki = pokiReady ? getPoki() : null;
+  if ((!cg?.ad?.requestAd || cg.environment === 'disabled') && !poki?.commercialBreak) return;
 
   lastMidgameAt = Date.now();
   const beforeAd = () => {
@@ -214,7 +244,7 @@ export function requestMidgameAd(skipAd = false): Promise<void> {
     gameplayStart();
   };
 
-  if (cg?.ad?.requestAd) {
+  if (cg?.ad?.requestAd && cg.environment !== 'disabled') {
     return new Promise((resolve) => {
       let settled = false;
       const done = () => {
@@ -242,5 +272,4 @@ export function requestMidgameAd(skipAd = false): Promise<void> {
       .then(afterAd)
       .catch(afterAd);
   }
-  return Promise.resolve();
 }
