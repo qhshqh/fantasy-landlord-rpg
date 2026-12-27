@@ -44,7 +44,7 @@ export const BuildingSheet: React.FC<SheetProps & { id: BuildingId; stats: Deriv
       {state.raid?.buildingId === id && (
         <div className="raid-box">
           <b>습격당한 건물입니다!</b>
-          <p className="muted-sm">월세가 절반으로 줄었습니다. 탈환하면 못 받은 월세의 {RAID_PAYBACK}배, 다이아, 영웅 이상 장비를 받습니다.</p>
+          <p className="muted-sm">{`월세가 절반으로 줄었습니다. 탈환하면 못 받은 월세의 ${RAID_PAYBACK}배, 다이아, 영웅 이상 장비를 받습니다.`}</p>
           <button
             className="boss-btn"
             onClick={() => {
@@ -71,12 +71,12 @@ export const BuildingSheet: React.FC<SheetProps & { id: BuildingId; stats: Deriv
         <dd>{b.passiveDesc}</dd>
         <dt>생산</dt>
         <dd>
-          {product.name} ({made.minutes >= 60 ? `${made.minutes / 60}시간` : `${made.minutes}분`}마다 1개) · {product.desc}
+          {`${product.name} (${made.minutes >= 60 ? `${made.minutes / 60}시간` : `${made.minutes}분`}마다 1개) · ${product.desc}`}
         </dd>
         {synergy.raceBonusPct > 0 && (
           <>
             <dt>다종족 상권</dt>
-            <dd>월세 +{synergy.raceBonusPct}%</dd>
+            <dd>{`월세 +${synergy.raceBonusPct}%`}</dd>
           </>
         )}
       </dl>
@@ -84,11 +84,11 @@ export const BuildingSheet: React.FC<SheetProps & { id: BuildingId; stats: Deriv
         <LevelButtons label="증축" level={own.level} gold={state.gold} costAt={(l) => getBuildingCost(id, l)} onUp={(n) => actions.upgradeBuilding(id, n)} />
       ) : open ? (
         <button className="btn-gold wide" disabled={state.gold < cost} onClick={() => actions.upgradeBuilding(id)}>
-          <TrendingUp size={15} /> 매입 · {formatNum(cost)} G
+          <TrendingUp size={15} /> {`매입 · ${formatNum(cost)} G`}
         </button>
       ) : (
         <p className="sheet-lock">
-          <Lock size={14} /> {worldName(b.unlockZone)}에 도착하면 열립니다
+          <Lock size={14} /> {`${worldName(b.unlockZone)}에 도착하면 열립니다`}
         </p>
       )}
 
@@ -102,13 +102,13 @@ export const BuildingSheet: React.FC<SheetProps & { id: BuildingId; stats: Deriv
             {(Object.keys(LEASES) as LeaseId[]).map((key) => (
               <button key={key} className="btn-outline" aria-pressed={lease === key} onClick={() => lease !== key && actions.setLease(id, key)}>
                 {LEASES[key].name}
-                <small>월세 {Math.round(LEASES[key].rent * 100)}%</small>
-                <small>효과 {Math.round(LEASES[key].passive * 100)}%</small>
+                <small>{`월세 ${Math.round(LEASES[key].rent * 100)}%`}</small>
+                <small>{`효과 ${Math.round(LEASES[key].passive * 100)}%`}</small>
               </button>
             ))}
           </div>
           <div className="row-between" style={{ marginTop: 14, marginBottom: 7 }}>
-            <h4 style={{ margin: 0 }}>일하는 길드원 ({own.assignedNpcIds.length}/{slots})</h4>
+            <h4 style={{ margin: 0 }}>{`일하는 길드원 (${own.assignedNpcIds.length}/${slots})`}</h4>
             <button
               className="btn-gold"
               style={{ padding: '4px 10px', fontSize: '0.75rem' }}
@@ -181,7 +181,7 @@ export const NpcSheet: React.FC<SheetProps & { id: string }> = ({ id, state, act
       <p className="muted-sm">
         <b style={{ color: rarity.color }}>{rarity.label}</b> · <b style={{ color: race.color }}>{race.name}</b> · {n.title}
       </p>
-      <p className="sheet-quote">“{n.quote}”</p>
+      <p className="sheet-quote">“<span>{n.quote}</span>”</p>
       <dl className="sheet-facts">
         <dt>능력</dt>
         <dd>{npcBonusText(n, own.level)}</dd>
@@ -203,12 +203,12 @@ export const NpcSheet: React.FC<SheetProps & { id: string }> = ({ id, state, act
         )}
       </dl>
       {maxed ? (
-        <button className="btn-gold wide" disabled>만렙 달성 (Lv.{maxLevel})</button>
+        <button className="btn-gold wide" disabled>{`만렙 달성 (Lv.${maxLevel})`}</button>
       ) : own.recruited ? (
         <LevelButtons label="레벨" level={own.level} max={maxLevel} gold={state.gold} costAt={(l) => getNpcUpgradeCost(n.recruitCost, l)} onUp={(levels) => actions.upgradeNpc(id, levels)} />
       ) : (
         <button className="btn-gold wide" disabled={state.gold < n.recruitCost} onClick={() => actions.recruitNpc(id)}>
-          <UserPlus size={15} /> 영입 · {formatNum(n.recruitCost)} G
+          <UserPlus size={15} /> {`영입 · ${formatNum(n.recruitCost)} G`}
         </button>
       )}
       {own.recruited && !away && (
