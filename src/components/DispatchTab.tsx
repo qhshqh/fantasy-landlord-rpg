@@ -51,9 +51,9 @@ export function DispatchTab({ state, actions }: { state: SaveState; actions: Gam
               <img key={id} src={art.npc(id)} alt={NPCS.find((n) => n.id === id)!.name} />
             ))}
             <div className="muted-sm">
-              <b>{RIVAL_LORDS.find((r) => r.id === trip.rivalId)!.name}</b>의 상권
+              <b>{RIVAL_LORDS.find((r) => r.id === trip.rivalId)!.name}</b>
               <br />
-              성공 확률 {Math.round(winChance(state, trip.npcIds, trip.rivalId) * 100)}%
+              {`성공 확률 ${Math.round(winChance(state, trip.npcIds, trip.rivalId) * 100)}%`}
             </div>
           </div>
           {left > 0 ? (
@@ -77,7 +77,7 @@ export function DispatchTab({ state, actions }: { state: SaveState; actions: Gam
       ) : (
         <>
           <div className="muted-sm">
-            쉬는 길드원을 {DISPATCH_MAX}명까지 고른 뒤, 아래에서 상대를 정하세요. 2시간 뒤 골드·다이아·상권 점수를 가져옵니다.
+            {`쉬는 길드원을 ${DISPATCH_MAX}명까지 고른 뒤, 아래에서 상대를 정하세요. 2시간 뒤 골드·다이아·상권 점수를 가져옵니다.`}
           </div>
           <div className="dispatch-pool">
             {idle.map((n) => (
@@ -92,7 +92,7 @@ export function DispatchTab({ state, actions }: { state: SaveState; actions: Gam
             {[...RIVAL_LORDS].reverse().map((r) => (
               <button key={r.id} className="btn-outline" disabled={team.length === 0} onClick={() => { setReport(null); setPicked(null); actions.sendDispatch(r.id, team); }}>
                 <Flag size={13} /> {r.name}
-                <small>성공 {Math.round(winChance(state, team, r.id) * 100)}%</small>
+                <small>{`성공 ${Math.round(winChance(state, team, r.id) * 100)}%`}</small>
               </button>
             ))}
           </div>

@@ -177,11 +177,11 @@ export const NpcGuildPanel: React.FC<NpcGuildPanelProps> = ({
                   </>
                 )}
                 <dt>만렙</dt>
-                <dd>{rarity.label} 등급 Lv.{maxLevel}</dd>
+                <dd>{`${rarity.label} 등급 Lv.${maxLevel}`}</dd>
                 <dt>전투 역할</dt>
                 <dd style={{ color: '#93c5fd' }}>{ROLE_DESC[n.combatRole]}</dd>
                 <dt>천직 건물</dt>
-                <dd style={{ color: '#6ee7b7' }}>{prefBuilding.name} (배치 시 효과 1.5배)</dd>
+                <dd style={{ color: '#6ee7b7' }}>{`${prefBuilding.name} (배치 시 효과 1.5배)`}</dd>
                 <dt>현재 상태</dt>
                 <dd>
                   <MapPin size={12} style={{ verticalAlign: -2, marginRight: 3 }} />
@@ -199,7 +199,7 @@ export const NpcGuildPanel: React.FC<NpcGuildPanelProps> = ({
 
               {!unlocked ? (
                 <div className="sheet-lock">
-                  <Lock size={14} /> {worldName(n.unlockZone)} 구역에 도달하면 영입할 수 있습니다.
+                  <Lock size={14} /> {`${worldName(n.unlockZone)} 구역에 도달하면 영입할 수 있습니다.`}
                 </div>
               ) : !nState.recruited ? (
                 <button
@@ -207,12 +207,12 @@ export const NpcGuildPanel: React.FC<NpcGuildPanelProps> = ({
                   disabled={state.gold < n.recruitCost}
                   onClick={() => onRecruitNpc(n.id)}
                 >
-                  <UserPlus size={15} /> 길드원 영입 · {formatNum(n.recruitCost)} G
+                  <UserPlus size={15} /> {`길드원 영입 · ${formatNum(n.recruitCost)} G`}
                 </button>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {maxed ? (
-                    <button className="btn-gold wide" disabled>만렙 달성 (Lv.{maxLevel})</button>
+                    <button className="btn-gold wide" disabled>{`만렙 달성 (Lv.${maxLevel})`}</button>
                   ) : (
                     <LevelButtons label="레벨" level={nState.level} max={maxLevel} gold={state.gold} costAt={(l) => getNpcUpgradeCost(n.recruitCost, l)} onUp={(levels) => onUpgradeNpc(n.id, levels)} />
                   )}

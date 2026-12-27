@@ -12,10 +12,10 @@ export const AdventurePanel: React.FC<{ state: SaveState; onSelectZone: (id: num
     <>
       <div className="card">
         <b className="card-title">
-          {difficultyName(state.difficulty)} {state.currentZone + 1}구역 · 스테이지 {Math.min(lastStage(state.difficulty), state.stageInZone)} / {lastStage(state.difficulty)}
+          {`${difficultyName(state.difficulty)} ${state.currentZone + 1}구역 · 스테이지 ${Math.min(lastStage(state.difficulty), state.stageInZone)} / ${lastStage(state.difficulty)}`}
         </b>
         <div className="muted-sm">
-          {ZONES.length}구역 보스까지 이기면 {difficultyName(state.difficulty + 1)} 1구역으로 이어집니다.
+          {`${ZONES.length}구역 보스까지 이기면 ${difficultyName(state.difficulty + 1)} 1구역으로 이어집니다.`}
         </div>
       </div>
 

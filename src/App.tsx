@@ -275,12 +275,12 @@ export function App() {
                   <b>{hud.enemyIsBoss ? hud.enemyName : dungeon ? `${dungeon.name} ${hud.run!.floor}층` : zone.name}</b>
                 </div>
                 <div className="buff-overlay">
-                  {buffTimers.goldRush > 0 && <span className="badge badge-gold">수익 2배 {clock(buffTimers.goldRush)}</span>}
-                  {buffTimers.blessing > 0 && <span className="badge badge-match">각성 {Math.ceil(buffTimers.blessing)}초</span>}
-                  {buffTimers.elixir > 0 && <span className="badge badge-synergy">보스 피해 +50% {clock(buffTimers.elixir)}</span>}
-                  {buffTimers.food > 0 && <span className="badge badge-match">회복 2배 {clock(buffTimers.food)}</span>}
-                  {buffTimers.frenzy > 0 && <span className="badge badge-synergy">광폭화 {clock(buffTimers.frenzy)}</span>}
-                  {buffTimers.study > 0 && <span className="badge badge-match">경험치 2배 {clock(buffTimers.study)}</span>}
+                  {buffTimers.goldRush > 0 && <span className="badge badge-gold">{`수익 2배 ${clock(buffTimers.goldRush)}`}</span>}
+                  {buffTimers.blessing > 0 && <span className="badge badge-match">{`각성 ${Math.ceil(buffTimers.blessing)}초`}</span>}
+                  {buffTimers.elixir > 0 && <span className="badge badge-synergy">{`보스 피해 +50% ${clock(buffTimers.elixir)}`}</span>}
+                  {buffTimers.food > 0 && <span className="badge badge-match">{`회복 2배 ${clock(buffTimers.food)}`}</span>}
+                  {buffTimers.frenzy > 0 && <span className="badge badge-synergy">{`광폭화 ${clock(buffTimers.frenzy)}`}</span>}
+                  {buffTimers.study > 0 && <span className="badge badge-match">{`경험치 2배 ${clock(buffTimers.study)}`}</span>}
                 </div>
                 <PotionButtons state={state} actions={actions} />
                 <BoxPrizeCard state={state} prize={prize} actions={actions} />
@@ -573,10 +573,10 @@ export function App() {
         <div className="modal-backdrop">
           <div className="modal-box promotion" role="dialog" aria-modal="true" aria-label={`${heroTitle} 승급`}>
             <img src={art.classArt(heroClass.id, state.classTier)} alt="" />
-            <small>승급 심사 통과 · {state.classTier + 1}단계</small>
+            <small>{`승급 심사 통과 · ${state.classTier + 1}단계`}</small>
             <h2 style={{ color: heroClass.color }}>{heroTitle}</h2>
             <p>
-              직업 능력이 {CLASS_TIER_MULT[seenTier]}배에서 <b>{CLASS_TIER_MULT[state.classTier]}배</b>로 커졌습니다!
+              {`직업 능력이 ${CLASS_TIER_MULT[seenTier]}배에서 ${CLASS_TIER_MULT[state.classTier]}배로 커졌습니다!`}
             </p>
             <button className="btn-gold" autoFocus onClick={() => setSeenTier(state.classTier)}>
               확인
@@ -588,10 +588,9 @@ export function App() {
       {offline && (
         <div className="modal-backdrop">
           <div className="modal-box offline-box" role="dialog" aria-modal="true" aria-label="자리를 비운 동안의 보상">
-            <h2>돌아오셨군요, {state.nickname}님!</h2>
+            <h2>{`돌아오셨군요, ${state.nickname}님!`}</h2>
             <p>
-              {Math.floor(offline.seconds / 3600) > 0 && `${Math.floor(offline.seconds / 3600)}시간 `}
-              {Math.floor((offline.seconds % 3600) / 60)}분 동안 {zone.id + 1}구역 스테이지 {Math.min(lastStage(state.difficulty), state.stageInZone)}에서 계속 사냥했습니다. (최대 8시간)
+              {`${Math.floor(offline.seconds / 3600) > 0 ? `${Math.floor(offline.seconds / 3600)}시간 ` : ''}${Math.floor((offline.seconds % 3600) / 60)}분 동안 ${zone.id + 1}구역 스테이지 ${Math.min(lastStage(state.difficulty), state.stageInZone)}에서 계속 사냥했습니다. (최대 8시간)`}
             </p>
             {state.raid && <p className="raid-note">⚔️ 그사이 [{BUILDINGS.find((b) => b.id === state.raid!.buildingId)!.name}]이(가) 습격당했습니다! 타운에서 탈환하면 큰 보상을 받습니다.</p>}
             <div className="offline-gains">
