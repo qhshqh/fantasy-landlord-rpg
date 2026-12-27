@@ -87,6 +87,7 @@ import {
   gainXp,
   goalValue,
   isZoneUnlocked,
+  isWorldCleared,
   KILLS_PER_STAGE,
   knownSkill,
   lastStage,
@@ -108,6 +109,7 @@ import {
 import type { Enemy, OfflineReward } from './utils/rpg';
 import { WEAPON_KIND, type WeaponKind } from './data/heroRig';
 import { sfx } from './utils/sound';
+import { gameplayStart, happytime, initPlatform, isWebPortal, requestMidgameAd, requestRewardedAd, safeStorage } from './platform/sdk';
 
 const SAVE_KEY = 'crown_and_coin_fantasy_rpg_v1';
 const PREVIOUS_KEY = `${SAVE_KEY}_previous`;
@@ -148,7 +150,7 @@ const raidWhileAway = (s: SaveState, seconds: number): SaveState => (seconds >= 
 const nextRaidSec = () => RAID_GAP_SEC + Math.random() * RAID_GAP_RANDOM_SEC;
 
 function loadGame(): { state: SaveState; offline: OfflineReward | null } {
-  const raw = localStorage.getItem(SAVE_KEY);
+  const raw = safeStorage.getItem(SAVE_KEY);
   if (!raw) return { state: migrateSave(createInitialState()), offline: null };
   try {
     const state = loadSave(JSON.parse(raw) as Partial<SaveState>);
@@ -157,7 +159,7 @@ function loadGame(): { state: SaveState; offline: OfflineReward | null } {
   } catch (err) {
     // Autosave is about to overwrite this slot, so keep the unreadable save for recovery.
     console.error('저장 데이터를 읽지 못했습니다. 백업해 두고 새로 시작합니다.', err);
-    localStorage.setItem(`${SAVE_KEY}_backup`, raw);
+    safeStorage.setItem(`${SAVE_KEY}_backup`, raw);
     return { state: migrateSave(createInitialState()), offline: null };
   }
 }
@@ -649,13 +651,29 @@ export function useGame() {
     return () => clearTimeout(id);
   }, [loot]);
 
+  // Initialize CrazyGames / Poki SDK and signal gameplayStart on first interaction
+  useEffect(() => {
+    void initPlatform();
+    const startOnce = () => {
+      gameplayStart();
+      window.removeEventListener('pointerdown', startOnce);
+      window.removeEventListener('keydown', startOnce);
+    };
+    window.addEventListener('pointerdown', startOnce, { passive: true });
+    window.addEventListener('keydown', startOnce);
+    return () => {
+      window.removeEventListener('pointerdown', startOnce);
+      window.removeEventListener('keydown', startOnce);
+    };
+  }, []);
+
   // Auto-save every 3s and when the page is hidden or closed
   useEffect(() => {
     let failed = false;
     const save = () => {
       if (replaced.current) return;
       try {
-        localStorage.setItem(SAVE_KEY, JSON.stringify({ ...stateRef.current, lastSeen: awaySince.current ?? Date.now() }));
+        safeStorage.setItem(SAVE_KEY, JSON.stringify({ ...stateRef.current, lastSeen: awaySince.current ?? Date.now() }));
         failed = false;
       } catch (err) {
         if (!failed) pushLog('저장에 실패했습니다. 브라우저 저장 공간을 확인해 주세요.');
@@ -733,7 +751,7 @@ export function useGame() {
       const st = statsRef.current;
       const s = stateRef.current;
 
-      if (s.autoSkill && hasMonthlyPass(s)) {
+      if (s.autoSkill && (isWebPortal || hasMonthlyPass(s))) {
         const ready = autoSkills(s).find(
           (k) => cooldownsRef.current[k.id] <= 0 && !(k.id === 'lords_blessing' && snap.heroHp > st.maxHp * 0.72)
         );
@@ -937,7 +955,7 @@ export function useGame() {
 
       b.boxTimer -= dt;
       const box = stateRef.current;
-      if (box.autoBox && hasMonthlyPass(box) && b.boxTimer <= 0 && (box.gateBoxes > 0 || box.boxItem)) {
+      if (box.autoBox && (isWebPortal || hasMonthlyPass(box)) && b.boxTimer <= 0 && (box.gateBoxes > 0 || box.boxItem)) {
         b.boxTimer = AUTO_BOX_SEC;
         const opened = box.boxItem ? { state: box, prize: { kind: 'item' as const, item: box.boxItem } } : openBox(box);
         update(() => (opened.state.boxItem ? settleBox(opened.state, autoChoice(opened.state, opened.state.boxItem)) : opened.state));
@@ -978,17 +996,23 @@ export function useGame() {
     castSkill,
     closeLoot: () => setLoot(null),
     closeOffline: () => setOffline(null),
-    claimOfflineDouble() {
+    async claimOfflineDouble() {
       if (!offline) return;
+      const ok = await requestRewardedAd(stateRef.current.shop.adFree);
+      if (!ok) {
+        pushLog('📺 광고를 끝까지 시청해야 2배 보상을 받을 수 있습니다.');
+        return;
+      }
       const extraGold = offline.gold;
       const extraXp = offline.xp;
       update((s) => gainXp(addGold(s, extraGold), extraXp));
       sfx.reward();
+      happytime();
       pushLog(`🎁 부재중 보상 2배 수령 완료! 추가 +${formatNum(extraGold)}G, +${formatNum(extraXp)} EXP`);
       setOffline(null);
     },
     toggle: (key: 'muted' | 'autoSkill' | 'autoAdvance') => {
-      if (key === 'autoSkill' && !hasMonthlyPass(stateRef.current)) {
+      if (key === 'autoSkill' && !isWebPortal && !hasMonthlyPass(stateRef.current)) {
         pushLog('🔒 자동 스킬은 [건물주 편의 정액권] 보유 시 사용할 수 있습니다! 상점 탭을 확인하세요.');
         return;
       }
@@ -1155,14 +1179,15 @@ export function useGame() {
         },
       }));
       if (kind === 'goldRush' || kind === 'frenzy') {
-        addBuff(kind, 600);
+        addBuff(kind, isWebPortal ? 900 : 600);
       }
       sfx.reward();
+      const mins = isWebPortal ? 15 : 10;
       const msg =
         kind === 'goldRush'
-          ? '💰 황금 러시 10분 발동! 모든 골드·월세 수익 2배!'
+          ? `💰 황금 러시 ${mins}분 발동! 모든 골드·월세 수익 2배!`
           : kind === 'frenzy'
-            ? '🔥 전투 광폭화 10분 발동! 공격력 +45% · 공속 +35%!'
+            ? `🔥 전투 광폭화 ${mins}분 발동! 공격력 +45% · 공속 +35%!`
             : '💎 무료 다이아 +20개 획득!';
       pushLog(msg);
     },
@@ -1229,10 +1254,13 @@ export function useGame() {
       pushLog(`💎 [건물주 편의 정액권] 오늘의 다이아 +${MONTHLY_DAILY_GEMS}개 수령!`);
     },
 
-    claimGrowthTier(world: number) {
+    claimGrowthTier(world: number, doubled = false) {
       const s = stateRef.current;
-      if (!passClaims(s, Math.floor(world / ZONES.length)).includes(world)) return;
-      const gemReward = growthGems(world);
+      const diff = Math.floor(world / ZONES.length);
+      const canWebClaim = isWebPortal && diff <= s.difficulty && isWorldCleared(s, world) && !s.shop.growthClaimed.includes(world);
+      if (!canWebClaim && !passClaims(s, diff).includes(world)) return;
+      const baseGems = growthGems(world);
+      const gemReward = doubled ? baseGems * 2 : baseGems;
       update((cur) => ({
         ...cur,
         gems: cur.gems + gemReward,
@@ -1240,7 +1268,9 @@ export function useGame() {
       }));
       findItem(rollItem(worldPower(s.difficulty, s.maxUnlockedZone), 'chest'));
       sfx.reward();
-      pushLog(`👑 성장 패스 [${worldName(world)}] 보상 수령! 다이아 +${gemReward} & 고급 장비 지급!`);
+      happytime();
+      void requestMidgameAd(s.shop.adFree || doubled);
+      pushLog(`👑 보스 정복 [${worldName(world)}] 보상${doubled ? ' (2배!)' : ''} 수령! 다이아 +${gemReward} & 고급 장비 지급!`);
     },
 
     /** Paid with gems, or with the contract pieces that buildings make. */

@@ -1,4 +1,5 @@
 import { Repeat } from 'lucide-react';
+import { isWebPortal } from '../platform/sdk';
 import { RARITY_META } from '../data/gameData';
 import { BOX_LEVELS, CONSUMABLES } from '../data/estateData';
 import type { SaveState } from '../types/game';
@@ -19,7 +20,7 @@ interface BoxProps {
 export function BoxButton({ state, actions }: BoxProps) {
   const level = boxLevel(state.boxesOpened);
   const next = BOX_LEVELS[level];
-  const autoBox = state.autoBox && hasMonthlyPass(state);
+  const autoBox = state.autoBox && (isWebPortal || hasMonthlyPass(state));
   return (
     <div className="box-bar">
       <button className="btn-gold box-open" disabled={state.gateBoxes < 1 || state.boxItem !== null} onClick={actions.openBox}>

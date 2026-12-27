@@ -21,6 +21,9 @@ import { art, skillIcon } from './data/townData';
 import { clock, formatNum, getBuildingCost, hasMonthlyPass } from './utils/format';
 import { claimableCount, goalValue, isContentUnlocked, isUpgrade, KILLS_PER_STAGE, knownSkill, lastStage, nextStage, trialReady, xpNeeded } from './utils/rpg';
 import { useGame } from './useGame';
+import { gameplayStart, gameplayStop, isWebPortal } from './platform/sdk';
+import { toggleLang, useLang } from './i18n/lang';
+import { useDomTranslate } from './i18n/domTranslate';
 import { BoxButton, BoxPrizeCard, PotionButtons } from './components/GateBox';
 import { AdventurePanel } from './components/AdventurePanel';
 import { DungeonPanel } from './components/DungeonPanel';
@@ -69,6 +72,8 @@ const TUTORIAL_REST_MS = 12_000;
 const percent = (value: number, max: number) => `${Math.max(0, Math.min(100, (value / Math.max(1, max)) * 100))}%`;
 
 export function App() {
+  const lang = useLang();
+  useDomTranslate(lang);
   const { state, stats, hud, cooldowns, buffTimers, logs, activeEvent, loot, offline, prize, slot, snapshotRef, actions } = useGame();
   const [activeTab, setActiveTab] = useState<TabId>('quests');
   const [view, setView] = useState<'battle' | 'town'>('battle');
@@ -122,7 +127,7 @@ export function App() {
   const rankPercent = nextRank ? Math.floor((steps.reduce((sum, step) => sum + step.ratio, 0) / steps.length) * 100) : 100;
   const zone = ZONES[state.currentZone];
   const dungeon = hud.run && dungeonDef(hud.run.id);
-  const monthly = hasMonthlyPass(state);
+  const monthly = isWebPortal || hasMonthlyPass(state);
   const heroClass = state.heroClass ? CLASSES[state.heroClass] : null;
   const heroTitle = heroClass ? heroClass.tierNames[state.classTier] : rank.name;
   const weakKnown = (state.codex[hud.enemyKey] ?? 0) >= CODEX_STEPS[0];
@@ -191,7 +196,17 @@ export function App() {
         </div>
 
         <div className="header-actions">
-          <button className="icon-btn rank-open" onClick={() => setRankingOpen(true)} aria-label="건물주 랭킹">
+          <button
+            className="icon-btn"
+            data-no-i18n="true"
+            onClick={toggleLang}
+            aria-label={lang === 'en' ? 'Switch to Korean' : 'Switch to English'}
+            title={lang === 'en' ? 'Switch to Korean' : 'Switch to English'}
+            style={{ fontWeight: 800, fontSize: '0.75rem', padding: '0 8px' }}
+          >
+            {lang === 'en' ? 'EN' : '한'}
+          </button>
+          <button className="icon-btn rank-open" onClick={() => { gameplayStop(); setRankingOpen(true); }} aria-label="건물주 랭킹">
             <Trophy size={16} color="#facc15" /> <span className="wide-only">랭킹</span>
             {state.dispatch && state.dispatch.endsAt <= Date.now() && <span className="tab-dot">!</span>}
           </button>
@@ -547,7 +562,10 @@ export function App() {
           state={state}
           stats={stats}
           actions={actions}
-          onClose={() => setRankingOpen(false)}
+          onClose={() => {
+            setRankingOpen(false);
+            gameplayStart();
+          }}
         />
       )}
 
@@ -584,7 +602,7 @@ export function App() {
               <button className="btn-outline" onClick={actions.closeOffline}>
                 그냥 받기
               </button>
-              <button className="btn-gold" autoFocus onClick={actions.claimOfflineDouble}>
+              <button className="btn-gold" autoFocus onClick={() => void actions.claimOfflineDouble()}>
                 <PlayCircle size={15} /> {state.shop.adFree ? '패스 즉시 2배 받기' : '광고 보고 2배 받기'}
               </button>
             </div>

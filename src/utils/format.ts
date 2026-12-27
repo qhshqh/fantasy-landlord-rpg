@@ -19,10 +19,11 @@ import type {
   RelicId,
   SaveState,
 } from '../types/game';
+import { isEn } from '../i18n/lang';
 
 const FORGE_ITEM_BONUS = 0.04; // each forge level also strengthens the item worn in that slot
 
-const UNITS: [number, string][] = [
+const KO_UNITS: [number, string][] = [
   [1e20, '해'],
   [1e16, '경'],
   [1e12, '조'],
@@ -30,11 +31,22 @@ const UNITS: [number, string][] = [
   [1e4, '만'],
 ];
 
+const EN_UNITS: [number, string][] = [
+  [1e18, 'Qi'],
+  [1e15, 'Qa'],
+  [1e12, 'T'],
+  [1e9, 'B'],
+  [1e6, 'M'],
+  [1e3, 'K'],
+];
+
 export function formatNum(n: number): string {
   if (!Number.isFinite(n)) return '0';
   if (n >= 1e24) return n.toExponential(2).replace('e+', 'e');
-  const unit = UNITS.find(([size]) => n >= size);
-  if (!unit) return Math.floor(n).toLocaleString('ko-KR');
+  const en = isEn();
+  const units = en ? EN_UNITS : KO_UNITS;
+  const unit = units.find(([size]) => n >= size);
+  if (!unit) return Math.floor(n).toLocaleString(en ? 'en-US' : 'ko-KR');
   const value = n / unit[0];
   return `${value.toFixed(value < 10 ? 2 : value < 100 ? 1 : 0)}${unit[1]}`;
 }

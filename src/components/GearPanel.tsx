@@ -184,7 +184,7 @@ export const GearPanel: React.FC<{ state: SaveState; actions: GameActions }> = (
           {state.autoSell === 'off' ? '얻은 장비를 모두 가방에 넣어요.' : `새로 얻은 ${autoSellLabel} 장비를 바로 팔아요. 지금 낀 것보다 좋은 장비는 팔지 않아요.`}
         </p>
         <button className="btn-outline" disabled={junk.length === 0} onClick={sellJunk}>
-          안 쓰는 {junkLabel} {junk.length}개 판매 (+{formatNum(junk.reduce((n, i) => n + sellPrice(i), 0))}G)
+          {`안 쓰는 ${junkLabel} ${junk.length}개 판매 (+${formatNum(junk.reduce((n, i) => n + sellPrice(i), 0))}G)`}
         </button>
       </div>
     </>

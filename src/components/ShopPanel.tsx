@@ -5,6 +5,7 @@ import { PIECES_PER_CONTRACT } from '../data/estateData';
 import { CHEST_GEMS, difficultyName } from '../data/rpgData';
 import { DAILY_GIFT, GEM_PACKS, GOODS, GROWTH_PASSES, growthGems, MONTHLY_DAILY_GEMS, MONTHLY_DAYS, MONTHLY_RENEW_DAYS, PACKS, type Good } from '../data/shopData';
 import { art } from '../data/townData';
+import { isWebPortal, requestRewardedAd } from '../platform/sdk';
 import type { AdBoostKind, DerivedStats, SaveState } from '../types/game';
 import type { GameActions } from '../useGame';
 import { formatNum } from '../utils/format';
@@ -19,42 +20,47 @@ interface Props {
 }
 
 const AD_BOOSTS: { kind: AdBoostKind; title: string; desc: string; color: string; icon: string }[] = [
-  { kind: 'goldRush', title: '황금 러시', desc: '10분간 월세와 골드 2배', color: '#facc15', icon: 'goods-goldrush' },
-  { kind: 'frenzy', title: '전투 광폭화', desc: '10분간 공격력 +45% · 공속 +35%', color: '#fb7185', icon: 'goods-frenzy' },
+  { kind: 'goldRush', title: '황금 러시', desc: isWebPortal ? '15분간 월세와 골드 2배' : '10분간 월세와 골드 2배', color: '#facc15', icon: 'goods-goldrush' },
+  { kind: 'frenzy', title: '전투 광폭화', desc: isWebPortal ? '15분간 공격력 +45% · 공속 +35%' : '10분간 공격력 +45% · 공속 +35%', color: '#fb7185', icon: 'goods-frenzy' },
   { kind: 'freeGems', title: '무료 다이아', desc: '바로 쓰는 다이아 +20', color: '#38bdf8', icon: 'gems-1' },
 ];
 
-const CATEGORIES = [
+const ALL_CATEGORIES = [
   { id: 'free', name: '무료', icon: 'goods-gift', hello: '어서 와요! 오늘의 선물부터 챙겨 가세요.' },
   { id: 'gems', name: '다이아', icon: 'gems-2', hello: '반짝이는 건 많을수록 좋죠. 첫 구매는 두 배로 드려요!' },
   { id: 'spend', name: '교환소', icon: 'goods-contract', hello: '다이아만 주면 뭐든 구해 드려요. 재료는 매일 새로 들어와요.' },
   { id: 'packs', name: '패키지', icon: 'goods-chest', hello: '정액권은 30일, 나머지는 한 번 사면 평생이에요.' },
   { id: 'pass', name: '성장 패스', icon: 'relic-crown', hello: '보스를 잡을 때마다 상을 드릴게요!' },
 ] as const;
+const CATEGORIES = isWebPortal
+  ? ALL_CATEGORIES.filter((c) => c.id !== 'gems' && c.id !== 'packs')
+  : ALL_CATEGORIES;
 const won = (n: number) => `₩${n.toLocaleString('ko-KR')}`;
 
 export const ShopPanel: React.FC<Props> = ({ state, stats, actions }) => {
   const nobodyLeft = contractPool(state).length === 0;
-  const [category, setCategory] = useState<(typeof CATEGORIES)[number]['id']>('free');
+  const [category, setCategory] = useState<(typeof ALL_CATEGORIES)[number]['id']>('free');
   const [pass, setPass] = useState(Math.min(GROWTH_PASSES.length - 1, state.difficulty));
   const [now, setNow] = useState(Date.now);
-  const [watching, setWatching] = useState<AdBoostKind | null>(null);
+  const [watching, setWatching] = useState<string | null>(null);
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
 
-  const triggerAd = (kind: AdBoostKind) => {
-    if (state.shop.adFree) {
-      actions.claimAdBoost(kind);
-      return;
-    }
+  const triggerAd = async (kind: AdBoostKind) => {
     setWatching(kind);
-    setTimeout(() => {
-      actions.claimAdBoost(kind);
-      setWatching(null);
-    }, 900);
+    const ok = await requestRewardedAd(state.shop.adFree);
+    setWatching(null);
+    if (ok) actions.claimAdBoost(kind);
+  };
+
+  const triggerPassDouble = async (world: number) => {
+    setWatching(`pass-${world}`);
+    const ok = await requestRewardedAd(state.shop.adFree);
+    setWatching(null);
+    if (ok) actions.claimGrowthTier(world, true);
   };
 
   const warpGold = Math.max(1500, Math.floor(stats.totalRentPerSec * 1800));
@@ -63,7 +69,7 @@ export const ShopPanel: React.FC<Props> = ({ state, stats, actions }) => {
   const giftLeft = goodsLeft(state, DAILY_GIFT, now) > 0;
   const monthlyDays = monthlyDaysLeft(state, now);
   const passDef = GROWTH_PASSES[pass];
-  const passOwned = state.shop.growthPasses.includes(pass);
+  const passOwned = isWebPortal ? pass <= state.difficulty : state.shop.growthPasses.includes(pass);
   const passWorlds = ZONES.map((z) => worldPower(pass, z.id));
 
   return (
@@ -83,7 +89,7 @@ export const ShopPanel: React.FC<Props> = ({ state, stats, actions }) => {
           </button>
         ))}
       </nav>
-      {(category === 'gems' || category === 'packs' || category === 'pass') && <div className="shop-note">시험판입니다. 실제 결제 없이 바로 지급됩니다.</div>}
+      {!isWebPortal && (category === 'gems' || category === 'packs' || category === 'pass') && <div className="shop-note">시험판입니다. 실제 결제 없이 바로 지급됩니다.</div>}
 
       {category === 'free' && (
         <>
@@ -229,16 +235,18 @@ export const ShopPanel: React.FC<Props> = ({ state, stats, actions }) => {
             ))}
           </nav>
           <div key={pass} className="pack" style={{ '--art': `url(${art.shop(`pass-${pass}`)})`, '--tint': passDef.tint } as CSSProperties}>
-            <b>{difficultyName(pass)} 성장 패스</b>
+            <b>{difficultyName(pass)} {isWebPortal ? '무료 보스 보상' : '성장 패스'}</b>
             <ul>
-              <li>즉시 다이아 +{passDef.gems}</li>
+              {!isWebPortal && <li>즉시 다이아 +{passDef.gems}</li>}
               <li>구역 보스마다 다이아와 고급 장비</li>
-              <li>모두 받으면 다이아 {(passWorlds.reduce((sum, w) => sum + growthGems(w), passDef.gems)).toLocaleString('ko-KR')}개</li>
+              <li>{isWebPortal ? '광고 시청 시 다이아 2배 수령 가능!' : `모두 받으면 다이아 ${(passWorlds.reduce((sum, w) => sum + growthGems(w), passDef.gems)).toLocaleString('ko-KR')}개`}</li>
             </ul>
             {passOwned ? (
               <span className="badge badge-match">
-                <Check size={12} /> 보유 중
+                <Check size={12} /> {isWebPortal ? '무료 개방' : '보유 중'}
               </span>
+            ) : isWebPortal ? (
+              <span className="badge badge-gold">{difficultyName(pass)}에 도착하면 열려요</span>
             ) : (
               <button className="btn-gold" disabled={pass > state.difficulty} onClick={() => actions.buyGrowthPass(pass)}>
                 {pass > state.difficulty ? `${difficultyName(pass)}에 도착하면 열려요` : won(passDef.won)}
@@ -262,9 +270,26 @@ export const ShopPanel: React.FC<Props> = ({ state, stats, actions }) => {
                     <GameIcon name="ui-gem" size={24} /> {growthGems(w)}
                     <GameIcon name="goods-chest" size={28} />
                   </span>
-                  <button className="btn-gold" disabled={!passOwned || !cleared || claimed} onClick={() => actions.claimGrowthTier(w)}>
-                    {claimed ? '완료' : cleared ? '받기' : <Lock size={14} aria-label="미달성" />}
-                  </button>
+                  {claimed ? (
+                    <span className="badge badge-match">완료</span>
+                  ) : !cleared || !passOwned ? (
+                    <button className="btn-outline" disabled>
+                      <Lock size={14} aria-label="미달성" />
+                    </button>
+                  ) : isWebPortal ? (
+                    <div className="btn-group" style={{ gap: 4 }}>
+                      <button className="btn-outline" disabled={watching !== null} onClick={() => actions.claimGrowthTier(w, false)}>
+                        받기
+                      </button>
+                      <button className="btn-gold" disabled={watching !== null} onClick={() => void triggerPassDouble(w)}>
+                        <PlayCircle size={12} /> {watching === `pass-${w}` ? '...' : '2배'}
+                      </button>
+                    </div>
+                  ) : (
+                    <button className="btn-gold" onClick={() => actions.claimGrowthTier(w, false)}>
+                      받기
+                    </button>
+                  )}
                 </li>
               );
             })}

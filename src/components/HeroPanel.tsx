@@ -103,7 +103,7 @@ export const HeroPanel: React.FC<Props> = ({ state, stats, actions, onFight }) =
 
       <div className="section-title">
         <span>
-          직업 <span className="muted-sm">승급하면 직업 능력이 최대 {CLASS_TIER_MULT[CLASS_TIER_MULT.length - 1]}배까지 커집니다</span>
+          직업 <span className="muted-sm">{`승급하면 직업 능력이 최대 ${CLASS_TIER_MULT[CLASS_TIER_MULT.length - 1]}배까지 커집니다`}</span>
         </span>
         <span className="muted-sm">
           {!heroClass ? `Lv.${CLASS_LEVELS[0]}에 전직` : `승급 ${state.classTier + 1} / ${CLASS_LEVELS.length}단계`}

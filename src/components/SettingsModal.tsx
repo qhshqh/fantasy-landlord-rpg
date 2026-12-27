@@ -5,6 +5,7 @@ import { difficultyName } from '../data/rpgData';
 import type { DerivedStats, SaveState, Settings } from '../types/game';
 import type { GameActions } from '../useGame';
 import { decodeSave } from '../utils/saveCode';
+import { isWebPortal } from '../platform/sdk';
 import { GameIcon } from './GameIcon';
 
 interface Props {
@@ -193,15 +194,17 @@ function Account({ state, stats, actions }: Omit<Props, 'onClose'>) {
           이름 변경
         </button>
       </form>
-      <div className="set-row">
-        <span>
-          구글 · 애플 계정 연동
-          <small>스토어 출시 때 열려요. 지금은 이 기기에만 저장돼요.</small>
-        </span>
-        <button className="btn-outline" disabled>
-          준비 중
-        </button>
-      </div>
+      {!isWebPortal && (
+        <div className="set-row">
+          <span>
+            구글 · 애플 계정 연동
+            <small>스토어 출시 때 열려요. 지금은 이 기기에만 저장돼요.</small>
+          </span>
+          <button className="btn-outline" disabled>
+            준비 중
+          </button>
+        </div>
+      )}
       <div className="set-block">
         <b>기기 옮기기</b>
         <small>저장 코드를 복사해 새 휴대폰의 같은 칸에 붙여 넣으면 이어서 할 수 있어요.</small>

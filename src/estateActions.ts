@@ -19,6 +19,7 @@ import { formatNum, hasMonthlyPass } from './utils/format';
 import type { Enemy } from './utils/rpg';
 import { addGold, itemName, rerollAffixes, settleReroll, stageProgress } from './utils/rpg';
 import { sfx } from './utils/sound';
+import { isWebPortal } from './platform/sdk';
 
 export const rewardText = ({ gold, xp, gems, items }: DungeonReward): string =>
   [
@@ -70,7 +71,7 @@ export function estateActions({ stateRef, statsRef, update, pushLog, addBuff, be
       pushLog(`📦 [${itemName(boxItem, heroClass)}]을(를) ${choice === 'equip' ? '착용했습니다.' : '가방에 넣었습니다.'}`);
     },
     toggleAutoBox() {
-      if (!hasMonthlyPass(stateRef.current)) {
+      if (!isWebPortal && !hasMonthlyPass(stateRef.current)) {
         pushLog('🔒 연속 자동 개봉은 [건물주 편의 정액권]이 있으면 쓸 수 있습니다.');
         return;
       }
@@ -166,6 +167,12 @@ export function estateActions({ stateRef, statsRef, update, pushLog, addBuff, be
     },
     takeContractPieces: () => consume('contract', PIECES_PER_CONTRACT),
 
+    speedUpDispatch() {
+      if (!stateRef.current.dispatch) return;
+      update((s) => (s.dispatch ? { ...s, dispatch: { ...s.dispatch, endsAt: Date.now() } } : s));
+      sfx.upgrade();
+      pushLog('⚡ 광고 보상으로 상권 파견이 즉시 완료되었습니다! 보상을 수령하세요.');
+    },
     sendDispatch(rivalId: string, npcIds: string[]) {
       const before = stateRef.current;
       update((s) => sendDispatch(s, rivalId, npcIds, Date.now()));

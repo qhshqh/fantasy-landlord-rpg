@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Flag, Shield } from 'lucide-react';
+import { Flag, PlayCircle, Shield } from 'lucide-react';
+import { requestRewardedAd } from '../platform/sdk';
 import { NPCS } from '../data/gameData';
 import { DISPATCH_MAX, RIVAL_LORDS } from '../data/estateData';
 import { art } from '../data/townData';
@@ -19,6 +20,7 @@ const timeLeft = (ms: number) => {
 export function DispatchTab({ state, actions }: { state: SaveState; actions: GameActions }) {
   const [picked, setPicked] = useState<string[] | null>(null); // null: the three strongest
   const [report, setReport] = useState<DispatchReport | null>(null);
+  const [boosting, setBoosting] = useState(false);
   const idle = idleMembers(state);
   const team = (picked ?? idle.map((n) => n.id)).filter((id) => idle.some((n) => n.id === id)).slice(0, DISPATCH_MAX);
   const trip = state.dispatch;
@@ -26,6 +28,12 @@ export function DispatchTab({ state, actions }: { state: SaveState; actions: Gam
   const left = trip ? trip.endsAt - now : 0;
   const rush = rushCost(state, now);
   const toggle = (id: string) => setPicked(team.includes(id) ? team.filter((x) => x !== id) : [...team, id].slice(-DISPATCH_MAX));
+  const onAdRush = async () => {
+    setBoosting(true);
+    const ok = await requestRewardedAd(state.shop.adFree);
+    setBoosting(false);
+    if (ok) actions.speedUpDispatch();
+  };
 
   return (
     <div className="card dispatch">
@@ -51,7 +59,10 @@ export function DispatchTab({ state, actions }: { state: SaveState; actions: Gam
           {left > 0 ? (
             <div className="dispatch-wait">
               <span className="muted-sm">{timeLeft(left)} 남음</span>
-              <button className="btn-gold" disabled={state.gems < rush} onClick={actions.rushDispatch}>
+              <button className="btn-gold" disabled={boosting} onClick={() => void onAdRush()}>
+                <PlayCircle size={14} /> {boosting ? '광고 중...' : '즉시 완료'}
+              </button>
+              <button className="btn-outline" disabled={state.gems < rush} onClick={actions.rushDispatch}>
                 <GameIcon name="ui-gem" size={18} /> {rush} 바로 귀환
               </button>
             </div>

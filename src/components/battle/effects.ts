@@ -3,6 +3,7 @@ import type { VfxEffect } from '../../types/game';
 import type { Camera } from './camera';
 import { image } from './sprites';
 import { draw, glow, gold, label, oval, white, type Ctx, type Scene } from './art';
+import { tr } from '../../i18n/domTranslate';
 
 function burst(c:Ctx,p:number,color:string,count:number) {
   c.save();
@@ -104,10 +105,11 @@ export function effects(c:Ctx,s:Scene,calm:boolean, cam: Camera) {
     c.restore();
   }
   for(const ft of s.floatingTexts){
+    const text = tr(ft.text);
     c.globalAlpha=Math.max(0,Math.min(1,ft.life/ft.maxLife*1.4));
     // Half a line of text either side has to stay in view on narrow phones
-    const half=ft.text.length*ft.size*.36;
-    label(c,ft.text,Math.max(cam.x+half,Math.min(cam.x+cam.w-half,ft.x)),ft.y,ft.color,ft.size);
+    const half=text.length*ft.size*.36;
+    label(c,text,Math.max(cam.x+half,Math.min(cam.x+cam.w-half,ft.x)),ft.y,ft.color,ft.size);
   }
   c.globalAlpha=1;
 }
